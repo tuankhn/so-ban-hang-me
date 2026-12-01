@@ -25,7 +25,9 @@ npm install
 npm run dev
 ```
 
-Mở `http://localhost:3000`.
+Mở `http://localhost:3000` (hoặc cổng server đang chạy):
+- **Trang của Mẹ (`/`):** Tối giản chỉ gồm 3 tab lớn (`Tính tiền`, `Sản phẩm`, `Hoá đơn cũ`) — không có bất kỳ thuật ngữ kỹ thuật nào.
+- **Trang Quản Lý của Bro (`/quan-ly`):** Nơi cài đặt thông tin tiệm in đầu phiếu, khôi phục mục lỡ xoá trong Thùng rác, sao lưu tệp `.json` và đồng bộ Supabase.
 
 ## Khởi tạo bảng Supabase lần đầu (15 giây)
 
