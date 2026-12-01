@@ -45,6 +45,11 @@ alter table public.shop_settings enable row level security;
 alter table public.products enable row level security;
 alter table public.invoices enable row level security;
 
+grant usage on schema public to anon, authenticated;
+grant all on table public.shop_settings to anon, authenticated;
+grant all on table public.products to anon, authenticated;
+grant all on table public.invoices to anon, authenticated;
+
 drop policy if exists "shop_settings_all_access" on public.shop_settings;
 create policy "shop_settings_all_access"
   on public.shop_settings for all
