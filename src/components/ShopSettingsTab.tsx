@@ -42,8 +42,10 @@ export function ShopSettingsTab({
   const [syncing, setSyncing] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
   const [showSqlBox, setShowSqlBox] = useState(syncState.status === 'needs_setup');
+  const [backupError, setBackupError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sqlTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     setShopName(settings.shopName);
@@ -81,7 +83,12 @@ export function ShopSettingsTab({
       setCopiedSql(true);
       setTimeout(() => setCopiedSql(false), 3000);
     } catch {
-      // Fallback copy handled by user selecting textarea
+      if (sqlTextareaRef.current) {
+        sqlTextareaRef.current.select();
+        document.execCommand('copy');
+        setCopiedSql(true);
+        setTimeout(() => setCopiedSql(false), 3000);
+      }
     }
   };
 
@@ -97,9 +104,17 @@ export function ShopSettingsTab({
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    await onImportBackup(text);
-    e.target.value = '';
+    setBackupError('');
+    try {
+      const text = await file.text();
+      await onImportBackup(text);
+    } catch (err) {
+      setBackupError(
+        err instanceof Error ? err.message : 'Không thể nạp tệp sao lưu đã chọn.'
+      );
+    } finally {
+      e.target.value = '';
+    }
   };
 
   return (
@@ -316,6 +331,7 @@ export function ShopSettingsTab({
               Mã SQL khởi tạo bảng Supabase
             </label>
             <textarea
+              ref={sqlTextareaRef}
               id="supabase-sql-readonly"
               readOnly
               rows={5}
@@ -334,6 +350,14 @@ export function ShopSettingsTab({
         <p className="text-xs text-[var(--text-secondary)] sm:text-sm">
           Ngoài lưu trên đám mây, bro hoặc mẹ có thể tải toàn bộ danh sách giá + ảnh + hoá đơn ra 1 tệp dự phòng bất cứ lúc nào.
         </p>
+        {backupError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[var(--color-danger)] bg-[var(--bg-tint-danger)] px-3.5 py-2.5 text-sm font-semibold text-[var(--color-danger)]"
+          >
+            {backupError}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2.5">
           <button
             type="button"

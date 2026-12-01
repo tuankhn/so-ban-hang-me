@@ -22,6 +22,7 @@ interface InvoiceHistoryTabProps {
   settings: ShopSettings;
   onSharePdf: (invoice: Invoice) => Promise<void>;
   onDownloadPdf: (invoice: Invoice) => Promise<void>;
+  onPrintInvoice: (invoice: Invoice) => void;
   onSoftDeleteInvoice: (invoice: Invoice) => Promise<void>;
   onRestoreInvoice: (invoice: Invoice) => Promise<void>;
 }
@@ -31,6 +32,7 @@ export function InvoiceHistoryTab({
   settings,
   onSharePdf,
   onDownloadPdf,
+  onPrintInvoice,
   onSoftDeleteInvoice,
   onRestoreInvoice,
 }: InvoiceHistoryTabProps) {
@@ -249,7 +251,7 @@ export function InvoiceHistoryTab({
             <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => onPrintInvoice(selectedInvoice)}
                 className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />
@@ -258,8 +260,16 @@ export function InvoiceHistoryTab({
 
               <button
                 type="button"
-                onClick={() => onDownloadPdf(selectedInvoice)}
-                className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                disabled={exportingId === selectedInvoice.id}
+                onClick={async () => {
+                  setExportingId(selectedInvoice.id);
+                  try {
+                    await onDownloadPdf(selectedInvoice);
+                  } finally {
+                    setExportingId(null);
+                  }
+                }}
+                className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>Tải PDF về máy</span>
@@ -267,11 +277,16 @@ export function InvoiceHistoryTab({
 
               <button
                 type="button"
-                onClick={() => onSharePdf(selectedInvoice)}
-                className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-base font-bold text-white hover:bg-[var(--color-primary-hover)]"
+                disabled={exportingId === selectedInvoice.id}
+                onClick={() => handleQuickShare(selectedInvoice)}
+                className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-base font-bold text-white hover:bg-[var(--color-primary-hover)] disabled:opacity-60"
               >
                 <Share2 className="h-5 w-5" aria-hidden="true" />
-                <span>Chia sẻ PDF (Zalo / Lưu Tệp)</span>
+                <span>
+                  {exportingId === selectedInvoice.id
+                    ? 'Đang tạo PDF...'
+                    : 'Chia sẻ PDF (Zalo / Lưu Tệp)'}
+                </span>
               </button>
             </div>
           </div>

@@ -21,16 +21,19 @@ export function formatVietnameseDateLine(isoDate: string): string {
 
 export function buildInvoiceFilename(invoice: Invoice): string {
   const rawCustomer = invoice.customerName.trim();
-  const slug = rawCustomer
+  const cleanedSlug = rawCustomer
     ? normalizeVietnameseSearch(rawCustomer)
         .split(' ')
         .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
         .join('-')
         .replace(/[^a-zA-Z0-9-]/g, '')
-    : invoice.invoiceNumber || 'Khach-le';
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '')
+    : '';
 
+  const finalSlug = cleanedSlug || invoice.invoiceNumber || 'Khach-le';
   const datePart = invoice.issuedDate || 'hom-nay';
-  return `Hoa-don-${slug}-${datePart}.pdf`;
+  return `Hoa-don-${finalSlug}-${datePart}.pdf`;
 }
 
 export function buildInvoiceDocDefinition(
@@ -207,35 +210,40 @@ export function buildInvoiceDocDefinition(
           ]
         : []),
       {
-        text: formatVietnameseDateLine(invoice.issuedDate),
-        alignment: 'right',
-        italics: true,
-        margin: [0, 0, 12, 12],
-      },
-      {
-        columns: [
+        unbreakable: true,
+        stack: [
           {
-            width: '50%',
-            stack: [
-              { text: 'KHÁCH HÀNG', bold: true, alignment: 'center' },
-              { text: '(Ký, ghi rõ họ tên)', fontSize: 9.5, italics: true, alignment: 'center', color: '#444444' },
-            ],
+            text: formatVietnameseDateLine(invoice.issuedDate),
+            alignment: 'right',
+            italics: true,
+            margin: [0, 0, 12, 12],
           },
           {
-            width: '50%',
-            stack: [
-              { text: 'NGƯỜI BÁN HÀNG', bold: true, alignment: 'center' },
-              { text: '(Ký, ghi rõ họ tên)', fontSize: 9.5, italics: true, alignment: 'center', color: '#444444' },
-              ...(settings.sellerName.trim()
-                ? [
-                    {
-                      text: settings.sellerName.trim(),
-                      bold: true,
-                      alignment: 'center' as const,
-                      margin: [0, 46, 0, 0] as [number, number, number, number],
-                    },
-                  ]
-                : []),
+            columns: [
+              {
+                width: '50%',
+                stack: [
+                  { text: 'KHÁCH HÀNG', bold: true, alignment: 'center' },
+                  { text: '(Ký, ghi rõ họ tên)', fontSize: 9.5, italics: true, alignment: 'center', color: '#444444' },
+                ],
+              },
+              {
+                width: '50%',
+                stack: [
+                  { text: 'NGƯỜI BÁN HÀNG', bold: true, alignment: 'center' },
+                  { text: '(Ký, ghi rõ họ tên)', fontSize: 9.5, italics: true, alignment: 'center', color: '#444444' },
+                  ...(settings.sellerName.trim()
+                    ? [
+                        {
+                          text: settings.sellerName.trim(),
+                          bold: true,
+                          alignment: 'center' as const,
+                          margin: [0, 46, 0, 0] as [number, number, number, number],
+                        },
+                      ]
+                    : []),
+                ],
+              },
             ],
           },
         ],
@@ -273,6 +281,10 @@ async function loadPdfMake(): Promise<PdfMakeInstance> {
 
   cachedPdfMake = pdfMake;
   return pdfMake;
+}
+
+export async function prewarmPdfEngine(): Promise<void> {
+  await loadPdfMake();
 }
 
 export async function generateInvoicePdfBytes(

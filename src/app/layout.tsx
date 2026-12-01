@@ -26,10 +26,6 @@ export const metadata: Metadata = {
     title: 'Sổ Bán Hàng',
     statusBarStyle: 'default',
   },
-  icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
-  },
 };
 
 export const viewport: Viewport = {

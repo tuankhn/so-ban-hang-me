@@ -256,6 +256,16 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
     lastSyncedAt: null,
   };
 
+  let opChain: Promise<unknown> = Promise.resolve();
+  function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const next = opChain.then(fn, fn);
+    opChain = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
+  }
+
   async function pushDirtyAndPull(snapshot: LocalStoreSnapshot): Promise<LocalStoreSnapshot> {
     if (!remote) {
       syncState = {
@@ -395,48 +405,66 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
       return { ...syncState };
     },
 
-    async loadInitialState() {
-      const localSnap = await local.readSnapshot();
-      if (!localSnap.settings) {
-        localSnap.settings = { ...DEFAULT_SHOP_SETTINGS };
-      }
-      if (!remote && seedDefaults && !localSnap.seeded && localSnap.products.length === 0) {
-        localSnap.products = createStarterProducts(new Date().toISOString());
-        localSnap.seeded = true;
-        await local.writeSnapshot(localSnap);
-      }
+    async getSnapshotState() {
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        return {
+          settings: snap.settings ?? { ...DEFAULT_SHOP_SETTINGS },
+          products: snap.products,
+          invoices: snap.invoices,
+          syncState: { ...syncState },
+        };
+      });
+    },
 
-      const synced = await pushDirtyAndPull(localSnap);
-      return {
-        settings: synced.settings ?? { ...DEFAULT_SHOP_SETTINGS },
-        products: synced.products,
-        invoices: synced.invoices,
-        syncState: { ...syncState },
-      };
+    async loadInitialState() {
+      return enqueue(async () => {
+        const localSnap = await local.readSnapshot();
+        if (!localSnap.settings) {
+          localSnap.settings = { ...DEFAULT_SHOP_SETTINGS };
+        }
+        if (!remote && seedDefaults && !localSnap.seeded && localSnap.products.length === 0) {
+          localSnap.products = createStarterProducts(new Date().toISOString());
+          localSnap.seeded = true;
+          await local.writeSnapshot(localSnap);
+        }
+
+        const synced = await pushDirtyAndPull(localSnap);
+        return {
+          settings: synced.settings ?? { ...DEFAULT_SHOP_SETTINGS },
+          products: synced.products,
+          invoices: synced.invoices,
+          syncState: { ...syncState },
+        };
+      });
     },
 
     async syncNow(): Promise<SyncState> {
-      const snap = await local.readSnapshot();
-      await pushDirtyAndPull(snap);
-      return { ...syncState };
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        await pushDirtyAndPull(snap);
+        return { ...syncState };
+      });
     },
 
     async saveSettings(input: Omit<ShopSettings, 'id' | 'updatedAt'>): Promise<ShopSettings> {
-      const snap = await local.readSnapshot();
-      const updated: ShopSettings = {
-        id: 'default',
-        shopName: input.shopName.trim() || DEFAULT_SHOP_SETTINGS.shopName,
-        address: input.address.trim(),
-        phone: input.phone.trim(),
-        businessLine: input.businessLine.trim(),
-        sellerName: input.sellerName.trim(),
-        updatedAt: new Date().toISOString(),
-      };
-      snap.settings = updated;
-      if (remote) snap.pending.dirtySettings = true;
-      await local.writeSnapshot(snap);
-      await pushDirtyAndPull(snap);
-      return updated;
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const updated: ShopSettings = {
+          id: 'default',
+          shopName: input.shopName.trim() || DEFAULT_SHOP_SETTINGS.shopName,
+          address: input.address.trim(),
+          phone: input.phone.trim(),
+          businessLine: input.businessLine.trim(),
+          sellerName: input.sellerName.trim(),
+          updatedAt: new Date().toISOString(),
+        };
+        snap.settings = updated;
+        if (remote) snap.pending.dirtySettings = true;
+        await local.writeSnapshot(snap);
+        await pushDirtyAndPull(snap);
+        return updated;
+      });
     },
 
     async saveProduct(
@@ -451,238 +479,327 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
         note?: string | null;
       }
     ): Promise<Product> {
-      const snap = await local.readSnapshot();
-      const now = new Date().toISOString();
-      const id = input.id ?? makeId('sp');
-      const existing = snap.products.find((p) => p.id === id);
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const now = new Date().toISOString();
+        const id = input.id ?? makeId('sp');
+        const existing = snap.products.find((p) => p.id === id);
 
-      let uploadedPublicUrl = input.imageUrl ?? existing?.imageUrl ?? null;
-      if (remote && input.imageDataUrl && input.imageDataUrl !== existing?.imageDataUrl) {
-        try {
-          const maybeUrl = await remote.uploadProductImage(id, input.imageDataUrl);
-          if (maybeUrl) uploadedPublicUrl = maybeUrl;
-        } catch {
-          // Keep compressed imageDataUrl locally & in DB row so image never breaks
+        let uploadedPublicUrl = input.imageUrl ?? existing?.imageUrl ?? null;
+        if (remote && input.imageDataUrl && input.imageDataUrl !== existing?.imageDataUrl) {
+          try {
+            const maybeUrl = await remote.uploadProductImage(id, input.imageDataUrl);
+            if (maybeUrl) uploadedPublicUrl = maybeUrl;
+          } catch {
+            // Keep compressed imageDataUrl locally & in DB row so image never breaks
+          }
         }
-      }
 
-      const product: Product = {
-        id,
-        name: input.name.trim(),
-        price: Math.max(0, Math.round(input.price)),
-        unit: input.unit.trim() || 'Chai',
-        category: input.category,
-        imageUrl: uploadedPublicUrl,
-        imageDataUrl:
-          input.imageDataUrl !== undefined ? input.imageDataUrl : (existing?.imageDataUrl ?? null),
-        note: input.note !== undefined ? input.note : (existing?.note ?? null),
-        isDeleted: existing?.isDeleted ?? false,
-        deletedAt: existing?.deletedAt ?? null,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-      };
+        const product: Product = {
+          id,
+          name: input.name.trim(),
+          price: Math.max(0, Math.round(input.price)),
+          unit: input.unit.trim() || 'Chai',
+          category: input.category,
+          imageUrl: uploadedPublicUrl,
+          imageDataUrl:
+            input.imageDataUrl !== undefined ? input.imageDataUrl : (existing?.imageDataUrl ?? null),
+          note: input.note !== undefined ? input.note : (existing?.note ?? null),
+          isDeleted: existing?.isDeleted ?? false,
+          deletedAt: existing?.deletedAt ?? null,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
 
-      const idx = snap.products.findIndex((p) => p.id === id);
-      if (idx >= 0) {
-        snap.products[idx] = product;
-      } else {
-        snap.products.unshift(product);
-      }
+        const idx = snap.products.findIndex((p) => p.id === id);
+        if (idx >= 0) {
+          snap.products[idx] = product;
+        } else {
+          snap.products.unshift(product);
+        }
 
-      if (remote && !snap.pending.dirtyProductIds.includes(id)) {
-        snap.pending.dirtyProductIds.push(id);
-      }
-      snap.seeded = true;
-      await local.writeSnapshot(snap);
-      await pushDirtyAndPull(snap);
-      return product;
+        if (remote && !snap.pending.dirtyProductIds.includes(id)) {
+          snap.pending.dirtyProductIds.push(id);
+        }
+        snap.seeded = true;
+        await local.writeSnapshot(snap);
+        await pushDirtyAndPull(snap);
+        return product;
+      });
     },
 
     async softDeleteProduct(id: string): Promise<Product> {
-      const snap = await local.readSnapshot();
-      const target = snap.products.find((p) => p.id === id);
-      if (!target) {
-        throw new Error('Không tìm thấy sản phẩm');
-      }
-      const now = new Date().toISOString();
-      const updated: Product = {
-        ...target,
-        isDeleted: true,
-        deletedAt: now,
-        updatedAt: now,
-      };
-      snap.products = snap.products.map((p) => (p.id === id ? updated : p));
-      if (remote && !snap.pending.dirtyProductIds.includes(id)) {
-        snap.pending.dirtyProductIds.push(id);
-      }
-      await local.writeSnapshot(snap);
-      await pushDirtyAndPull(snap);
-      return updated;
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const target = snap.products.find((p) => p.id === id);
+        if (!target) {
+          throw new Error('Không tìm thấy sản phẩm');
+        }
+        const now = new Date().toISOString();
+        const updated: Product = {
+          ...target,
+          isDeleted: true,
+          deletedAt: now,
+          updatedAt: now,
+        };
+        snap.products = snap.products.map((p) => (p.id === id ? updated : p));
+        if (remote && !snap.pending.dirtyProductIds.includes(id)) {
+          snap.pending.dirtyProductIds.push(id);
+        }
+        await local.writeSnapshot(snap);
+        await pushDirtyAndPull(snap);
+        return updated;
+      });
     },
 
     async restoreProduct(id: string): Promise<Product> {
-      const snap = await local.readSnapshot();
-      const target = snap.products.find((p) => p.id === id);
-      if (!target) {
-        throw new Error('Không tìm thấy sản phẩm');
-      }
-      const now = new Date().toISOString();
-      const updated: Product = {
-        ...target,
-        isDeleted: false,
-        deletedAt: null,
-        updatedAt: now,
-      };
-      snap.products = snap.products.map((p) => (p.id === id ? updated : p));
-      if (remote && !snap.pending.dirtyProductIds.includes(id)) {
-        snap.pending.dirtyProductIds.push(id);
-      }
-      await local.writeSnapshot(snap);
-      await pushDirtyAndPull(snap);
-      return updated;
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const target = snap.products.find((p) => p.id === id);
+        if (!target) {
+          throw new Error('Không tìm thấy sản phẩm');
+        }
+        const now = new Date().toISOString();
+        const updated: Product = {
+          ...target,
+          isDeleted: false,
+          deletedAt: null,
+          updatedAt: now,
+        };
+        snap.products = snap.products.map((p) => (p.id === id ? updated : p));
+        if (remote && !snap.pending.dirtyProductIds.includes(id)) {
+          snap.pending.dirtyProductIds.push(id);
+        }
+        await local.writeSnapshot(snap);
+        await pushDirtyAndPull(snap);
+        return updated;
+      });
     },
 
-    async saveInvoice(input: {
-      id?: string;
-      customerName: string;
-      customerAddress: string;
-      customerPhone?: string;
-      note?: string;
-      items: InvoiceItem[];
-      totalAmount: number;
-      issuedDate: string;
-    }): Promise<Invoice> {
-      const snap = await local.readSnapshot();
-      const now = new Date().toISOString();
-      const id = input.id ?? makeId('hd');
-      const existing = snap.invoices.find((inv) => inv.id === id);
-      const seqNumber = (snap.invoices.length + 1).toString().padStart(4, '0');
-      const dateCompact = input.issuedDate.replace(/-/g, '');
+    async saveInvoice(
+      input: {
+        id?: string;
+        customerName: string;
+        customerAddress: string;
+        customerPhone?: string;
+        note?: string;
+        items: InvoiceItem[];
+        totalAmount: number;
+        issuedDate: string;
+      },
+      opts?: { skipRemoteSync?: boolean }
+    ): Promise<Invoice> {
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const now = new Date().toISOString();
+        const id = input.id ?? makeId('hd');
+        const existing = snap.invoices.find((inv) => inv.id === id);
+        const seqNumber = (snap.invoices.length + (existing ? 0 : 1)).toString().padStart(4, '0');
+        const dateCompact = input.issuedDate.replace(/-/g, '');
 
-      const invoice: Invoice = {
-        id,
-        invoiceNumber: existing?.invoiceNumber ?? `HD-${dateCompact}-${seqNumber}`,
-        customerName: input.customerName.trim(),
-        customerAddress: input.customerAddress.trim(),
-        customerPhone: input.customerPhone?.trim() ?? '',
-        note: input.note?.trim() ?? '',
-        items: input.items,
-        totalAmount: Math.round(input.totalAmount),
-        issuedDate: input.issuedDate,
-        isDeleted: existing?.isDeleted ?? false,
-        deletedAt: existing?.deletedAt ?? null,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-      };
+        const invoice: Invoice = {
+          id,
+          invoiceNumber: existing?.invoiceNumber ?? `HD-${dateCompact}-${seqNumber}`,
+          customerName: input.customerName.trim(),
+          customerAddress: input.customerAddress.trim(),
+          customerPhone: input.customerPhone?.trim() ?? '',
+          note: input.note?.trim() ?? '',
+          items: input.items,
+          totalAmount: Math.round(input.totalAmount),
+          issuedDate: input.issuedDate,
+          isDeleted: existing?.isDeleted ?? false,
+          deletedAt: existing?.deletedAt ?? null,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
 
-      const idx = snap.invoices.findIndex((inv) => inv.id === id);
-      if (idx >= 0) {
-        snap.invoices[idx] = invoice;
-      } else {
-        snap.invoices.unshift(invoice);
-      }
+        const idx = snap.invoices.findIndex((inv) => inv.id === id);
+        if (idx >= 0) {
+          snap.invoices[idx] = invoice;
+        } else {
+          snap.invoices.unshift(invoice);
+        }
 
-      if (remote && !snap.pending.dirtyInvoiceIds.includes(id)) {
-        snap.pending.dirtyInvoiceIds.push(id);
-      }
-      await local.writeSnapshot(snap);
-      await pushDirtyAndPull(snap);
-      return invoice;
+        if (remote && !snap.pending.dirtyInvoiceIds.includes(id)) {
+          snap.pending.dirtyInvoiceIds.push(id);
+        }
+        await local.writeSnapshot(snap);
+        if (!opts?.skipRemoteSync) {
+          await pushDirtyAndPull(snap);
+        }
+        return invoice;
+      });
     },
 
     async softDeleteInvoice(id: string): Promise<Invoice> {
-      const snap = await local.readSnapshot();
-      const target = snap.invoices.find((inv) => inv.id === id);
-      if (!target) throw new Error('Không tìm thấy hoá đơn');
-      const now = new Date().toISOString();
-      const updated: Invoice = {
-        ...target,
-        isDeleted: true,
-        deletedAt: now,
-        updatedAt: now,
-      };
-      snap.invoices = snap.invoices.map((inv) => (inv.id === id ? updated : inv));
-      if (remote && !snap.pending.dirtyInvoiceIds.includes(id)) {
-        snap.pending.dirtyInvoiceIds.push(id);
-      }
-      await local.writeSnapshot(snap);
-      await pushDirtyAndPull(snap);
-      return updated;
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const target = snap.invoices.find((inv) => inv.id === id);
+        if (!target) throw new Error('Không tìm thấy hoá đơn');
+        const now = new Date().toISOString();
+        const updated: Invoice = {
+          ...target,
+          isDeleted: true,
+          deletedAt: now,
+          updatedAt: now,
+        };
+        snap.invoices = snap.invoices.map((inv) => (inv.id === id ? updated : inv));
+        if (remote && !snap.pending.dirtyInvoiceIds.includes(id)) {
+          snap.pending.dirtyInvoiceIds.push(id);
+        }
+        await local.writeSnapshot(snap);
+        await pushDirtyAndPull(snap);
+        return updated;
+      });
     },
 
     async restoreInvoice(id: string): Promise<Invoice> {
-      const snap = await local.readSnapshot();
-      const target = snap.invoices.find((inv) => inv.id === id);
-      if (!target) throw new Error('Không tìm thấy hoá đơn');
-      const now = new Date().toISOString();
-      const updated: Invoice = {
-        ...target,
-        isDeleted: false,
-        deletedAt: null,
-        updatedAt: now,
-      };
-      snap.invoices = snap.invoices.map((inv) => (inv.id === id ? updated : inv));
-      if (remote && !snap.pending.dirtyInvoiceIds.includes(id)) {
-        snap.pending.dirtyInvoiceIds.push(id);
-      }
-      await local.writeSnapshot(snap);
-      await pushDirtyAndPull(snap);
-      return updated;
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const target = snap.invoices.find((inv) => inv.id === id);
+        if (!target) throw new Error('Không tìm thấy hoá đơn');
+        const now = new Date().toISOString();
+        const updated: Invoice = {
+          ...target,
+          isDeleted: false,
+          deletedAt: null,
+          updatedAt: now,
+        };
+        snap.invoices = snap.invoices.map((inv) => (inv.id === id ? updated : inv));
+        if (remote && !snap.pending.dirtyInvoiceIds.includes(id)) {
+          snap.pending.dirtyInvoiceIds.push(id);
+        }
+        await local.writeSnapshot(snap);
+        await pushDirtyAndPull(snap);
+        return updated;
+      });
     },
 
     async exportBackupJson(): Promise<string> {
-      const snap = await local.readSnapshot();
-      return JSON.stringify(
-        {
-          exportedAt: new Date().toISOString(),
-          version: 1,
-          settings: snap.settings ?? DEFAULT_SHOP_SETTINGS,
-          products: snap.products,
-          invoices: snap.invoices,
-        },
-        null,
-        2
-      );
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        return JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            version: 1,
+            settings: snap.settings ?? DEFAULT_SHOP_SETTINGS,
+            products: snap.products,
+            invoices: snap.invoices,
+          },
+          null,
+          2
+        );
+      });
     },
 
     async importBackupJson(rawJson: string) {
-      const parsed = JSON.parse(rawJson) as {
-        settings?: ShopSettings;
-        products?: Product[];
-        invoices?: Invoice[];
-      };
-      const snap = await local.readSnapshot();
-      if (parsed.settings) {
-        snap.settings = { ...parsed.settings, id: 'default', updatedAt: new Date().toISOString() };
-        if (remote) snap.pending.dirtySettings = true;
-      }
-      if (Array.isArray(parsed.products)) {
-        const merged = mergeByUpdatedAt(
-          parsed.products,
-          snap.products,
-          new Set(parsed.products.map((p) => p.id))
-        );
-        snap.products = merged;
-        if (remote) snap.pending.dirtyProductIds = merged.map((p) => p.id);
-      }
-      if (Array.isArray(parsed.invoices)) {
-        const merged = mergeByUpdatedAt(
-          parsed.invoices,
-          snap.invoices,
-          new Set(parsed.invoices.map((i) => i.id))
-        );
-        snap.invoices = merged;
-        if (remote) snap.pending.dirtyInvoiceIds = merged.map((i) => i.id);
-      }
-      snap.seeded = true;
-      await local.writeSnapshot(snap);
-      const synced = await pushDirtyAndPull(snap);
-      return {
-        settings: synced.settings ?? DEFAULT_SHOP_SETTINGS,
-        products: synced.products,
-        invoices: synced.invoices,
-        syncState: { ...syncState },
-      };
+      return enqueue(async () => {
+        let parsedUnknown: unknown;
+        try {
+          parsedUnknown = JSON.parse(rawJson);
+        } catch {
+          throw new Error('Tệp sao lưu không hợp lệ (không phải định dạng JSON).');
+        }
+
+        if (!parsedUnknown || typeof parsedUnknown !== 'object' || Array.isArray(parsedUnknown)) {
+          throw new Error('Tệp sao lưu không hợp lệ.');
+        }
+
+        const parsed = parsedUnknown as {
+          settings?: Partial<ShopSettings>;
+          products?: unknown;
+          invoices?: unknown;
+        };
+
+        if (
+          parsed.products === undefined &&
+          parsed.invoices === undefined &&
+          parsed.settings === undefined
+        ) {
+          throw new Error('Tệp sao lưu không hợp lệ (thiếu dữ liệu cửa hàng).');
+        }
+
+        if (parsed.products !== undefined) {
+          if (
+            !Array.isArray(parsed.products) ||
+            parsed.products.some(
+              (item) =>
+                !item ||
+                typeof item !== 'object' ||
+                typeof (item as Product).id !== 'string' ||
+                typeof (item as Product).name !== 'string' ||
+                typeof (item as Product).price !== 'number'
+            )
+          ) {
+            throw new Error('Tệp sao lưu không hợp lệ (danh sách sản phẩm bị lỗi).');
+          }
+        }
+
+        if (parsed.invoices !== undefined) {
+          if (
+            !Array.isArray(parsed.invoices) ||
+            parsed.invoices.some(
+              (inv) =>
+                !inv ||
+                typeof inv !== 'object' ||
+                typeof (inv as Invoice).id !== 'string' ||
+                !Array.isArray((inv as Invoice).items)
+            )
+          ) {
+            throw new Error('Tệp sao lưu không hợp lệ (danh sách hoá đơn bị lỗi).');
+          }
+        }
+
+        const snap = await local.readSnapshot();
+        if (parsed.settings && typeof parsed.settings === 'object') {
+          snap.settings = {
+            ...DEFAULT_SHOP_SETTINGS,
+            ...parsed.settings,
+            id: 'default',
+            updatedAt: new Date().toISOString(),
+          };
+          if (remote) snap.pending.dirtySettings = true;
+        }
+        if (Array.isArray(parsed.products)) {
+          const validProducts = (parsed.products as Product[]).map((p) => ({
+            ...p,
+            updatedAt: p.updatedAt || new Date().toISOString(),
+            createdAt: p.createdAt || new Date().toISOString(),
+            isDeleted: Boolean(p.isDeleted),
+          }));
+          const merged = mergeByUpdatedAt(
+            validProducts,
+            snap.products,
+            new Set(validProducts.map((p) => p.id))
+          );
+          snap.products = merged;
+          if (remote) snap.pending.dirtyProductIds = merged.map((p) => p.id);
+        }
+        if (Array.isArray(parsed.invoices)) {
+          const validInvoices = (parsed.invoices as Invoice[]).map((i) => ({
+            ...i,
+            updatedAt: i.updatedAt || new Date().toISOString(),
+            createdAt: i.createdAt || new Date().toISOString(),
+            isDeleted: Boolean(i.isDeleted),
+          }));
+          const merged = mergeByUpdatedAt(
+            validInvoices,
+            snap.invoices,
+            new Set(validInvoices.map((i) => i.id))
+          );
+          snap.invoices = merged;
+          if (remote) snap.pending.dirtyInvoiceIds = merged.map((i) => i.id);
+        }
+        snap.seeded = true;
+        await local.writeSnapshot(snap);
+        const synced = await pushDirtyAndPull(snap);
+        return {
+          settings: synced.settings ?? DEFAULT_SHOP_SETTINGS,
+          products: synced.products,
+          invoices: synced.invoices,
+          syncState: { ...syncState },
+        };
+      });
     },
   };
 }

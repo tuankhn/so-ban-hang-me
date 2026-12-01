@@ -71,4 +71,23 @@ describe('PosRegisterTab', () => {
     expect(screen.getByText('Canxi Bo Sầu Riêng')).toBeTruthy();
     expect(screen.queryByText('Phân NPK Đầu Trâu 20-20-15')).toBeNull();
   });
+
+  it('allows clearing the quick-edit price input to empty without snapping back to "0"', () => {
+    render(<RegisterHarness />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /thêm phân npk đầu trâu 20-20-15/i })
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /nhập số lượng hoặc sửa giá tạm cho phân npk đầu trâu 20-20-15/i,
+      })
+    );
+
+    const priceInput = screen.getByLabelText(/đơn giá tính riêng cho đơn này/i) as HTMLInputElement;
+    expect(priceInput.value).toBe('820.000');
+
+    fireEvent.change(priceInput, { target: { value: '' } });
+    expect(priceInput.value).toBe('');
+  });
 });

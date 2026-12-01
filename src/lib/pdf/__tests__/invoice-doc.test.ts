@@ -3,6 +3,7 @@ import {
   buildInvoiceDocDefinition,
   buildInvoiceFilename,
   generateInvoicePdfBytes,
+  prewarmPdfEngine,
 } from '../invoice-doc';
 import type { Invoice, ShopSettings } from '@/types/shop';
 
@@ -104,7 +105,8 @@ describe('buildInvoiceDocDefinition & generateInvoicePdfBytes', () => {
     expect(buildInvoiceFilename(largeInvoice)).toBe('Hoa-don-Chu-Bay-Vuon-Sau-Rieng-2026-12-01.pdf');
   });
 
-  it('generates real binary PDF bytes (%PDF-) containing embedded Vietnamese Unicode font', async () => {
+  it('generates real binary PDF bytes (%PDF-) containing embedded Vietnamese Unicode font and prewarms cleanly', async () => {
+    await prewarmPdfEngine();
     const bytes = await generateInvoicePdfBytes(threeItemInvoice, shopSettings);
     expect(bytes.byteLength).toBeGreaterThan(2000);
     const header = new TextDecoder('ascii').decode(bytes.slice(0, 5));

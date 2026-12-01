@@ -138,4 +138,80 @@ describe('createShopRepository', () => {
     expect(state.products.map((p) => p.name)).toContain('Combi Vi Lượng Sầu Riêng');
     expect(state.syncState.status).toBe('synced');
   });
+
+  it('serializes concurrent saveProduct mutations without overwriting sibling writes and avoids extra fetchAll via getSnapshotState', async () => {
+    const local = createMemoryStoreAdapter();
+    let fetchCount = 0;
+    const baseRemote = createFakeRemote({ tablesMissing: false });
+    const countingRemote: RemoteShopAdapter = {
+      ...baseRemote.adapter,
+      async fetchAll() {
+        fetchCount += 1;
+        await new Promise((r) => setTimeout(r, 10));
+        return baseRemote.adapter.fetchAll();
+      },
+    };
+
+    const repo = createShopRepository({ local, remote: countingRemote, seedDefaults: false });
+    await repo.loadInitialState();
+    const countAfterInit = fetchCount;
+
+    await Promise.all([
+      repo.saveProduct({ name: 'Thuốc A', price: 50000, unit: 'Chai', category: 'thuoc-sau-rieng' }),
+      repo.saveProduct({ name: 'Thuốc B', price: 70000, unit: 'Gói', category: 'thuoc-sau-rieng' }),
+    ]);
+
+    const snapshot = await repo.getSnapshotState();
+    expect(snapshot.products.map((p) => p.name)).toEqual(
+      expect.arrayContaining(['Thuốc A', 'Thuốc B'])
+    );
+    // getSnapshotState must NOT trigger another remote fetchAll
+    expect(fetchCount).toBe(countAfterInit + 2);
+  });
+
+  it('upserts invoices idempotently when given a stable checkout id so retries never duplicate', async () => {
+    const local = createMemoryStoreAdapter();
+    const remote = createFakeRemote({ tablesMissing: false });
+    const repo = createShopRepository({ local, remote: remote.adapter, seedDefaults: false });
+
+    await repo.loadInitialState();
+
+    await repo.saveInvoice({
+      id: 'hd-checkout-fixed',
+      customerName: 'Anh Tư',
+      customerAddress: '',
+      items: [
+        { productId: 'p1', name: 'NPK', unit: 'Bao', quantity: 1, unitPrice: 800000, lineTotal: 800000 },
+      ],
+      totalAmount: 800000,
+      issuedDate: '2026-12-01',
+    });
+
+    await repo.saveInvoice({
+      id: 'hd-checkout-fixed',
+      customerName: 'Anh Tư',
+      customerAddress: 'Cai Lậy',
+      items: [
+        { productId: 'p1', name: 'NPK', unit: 'Bao', quantity: 1, unitPrice: 800000, lineTotal: 800000 },
+      ],
+      totalAmount: 800000,
+      issuedDate: '2026-12-01',
+    });
+
+    const snapshot = await repo.getSnapshotState();
+    expect(snapshot.invoices).toHaveLength(1);
+    expect(snapshot.invoices[0].customerAddress).toBe('Cai Lậy');
+  });
+
+  it('validates backup JSON structure and rejects malformed or invalid files with a clear Vietnamese error', async () => {
+    const local = createMemoryStoreAdapter();
+    const repo = createShopRepository({ local, remote: null, seedDefaults: false });
+
+    await expect(repo.importBackupJson('not-valid-json{{{')).rejects.toThrow(
+      /tệp sao lưu không hợp lệ/i
+    );
+    await expect(repo.importBackupJson(JSON.stringify({ products: [{ broken: true }] }))).rejects.toThrow(
+      /tệp sao lưu không hợp lệ/i
+    );
+  });
 });

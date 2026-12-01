@@ -19,18 +19,18 @@ export function InvoicePaperPreview({ invoice, settings }: InvoicePaperPreviewPr
     settings.businessLine.trim() || 'Mặt hàng bán (Hoặc ngành nghề kinh doanh)';
 
   return (
-    <div className="print-invoice-root font-invoice-serif rounded-xl border border-[#2C2C2C] bg-white p-3.5 text-[#111111] shadow-sm sm:p-6">
+    <div className="print-invoice-root font-invoice-serif rounded-xl border border-[#2C2C2C] bg-white p-2.5 text-[#111111] shadow-sm sm:p-6">
       {/* Top 2-column traditional header */}
-      <div className="grid grid-cols-1 gap-3 pb-3 sm:grid-cols-12">
+      <div className="grid grid-cols-1 gap-2 pb-2.5 sm:grid-cols-12 sm:gap-3 sm:pb-3">
         <div className="sm:col-span-5">
-          <p className="text-center text-sm font-bold tracking-tight uppercase sm:text-base">
+          <p className="text-center text-xs font-bold tracking-tight uppercase sm:text-base">
             {shopTitle}
           </p>
-          <p className="mt-1 text-xs leading-relaxed sm:text-sm">
+          <p className="mt-1 text-[11px] leading-snug sm:text-sm">
             <span className="font-bold">Địa chỉ: </span>
             {settings.address.trim() || '........................................'}
           </p>
-          <p className="text-xs leading-relaxed sm:text-sm">
+          <p className="text-[11px] leading-snug sm:text-sm">
             <span className="font-bold">ĐT: </span>
             {settings.phone.trim() || '............................................'}
           </p>
@@ -40,12 +40,12 @@ export function InvoicePaperPreview({ invoice, settings }: InvoicePaperPreviewPr
           <h2 className="text-base font-bold tracking-wide uppercase sm:text-xl">
             HÓA ĐƠN BÁN HÀNG
           </h2>
-          <p className="mt-1 text-xs font-bold sm:text-sm">{businessLine}</p>
+          <p className="mt-0.5 text-[11px] font-bold sm:text-sm">{businessLine}</p>
         </div>
       </div>
 
       {/* Customer lines */}
-      <div className="space-y-1 pb-2.5 text-xs sm:text-sm">
+      <div className="space-y-1 pb-2 text-[11px] sm:text-sm">
         <p className="border-b border-dotted border-[#555555] pb-0.5">
           <span>Tên khách hàng: </span>
           <span className="font-semibold">
@@ -59,51 +59,58 @@ export function InvoicePaperPreview({ invoice, settings }: InvoicePaperPreviewPr
         </p>
       </div>
 
-      {/* 5-column ruled table matching uploaded form */}
-      <div
-        tabIndex={0}
-        role="region"
-        aria-label="Bảng chi tiết hóa đơn bán hàng"
-        className="overflow-x-auto"
-      >
-        <table className="w-full min-w-[440px] border-collapse border border-[#141414] text-xs sm:text-sm">
+      {/* 5-column ruled table fitting 390px iPhone screen cleanly without sideways clipping */}
+      <div role="region" aria-label="Bảng chi tiết hóa đơn bán hàng">
+        <table className="w-full table-fixed border-collapse border border-[#141414] text-[10.5px] leading-tight sm:text-sm">
           <thead>
             <tr className="bg-[#F7F6F2] font-bold">
-              <th className="w-9 border border-[#141414] px-1.5 py-1.5 text-center">STT</th>
-              <th className="border border-[#141414] px-2 py-1.5 text-center">TÊN HÀNG</th>
-              <th className="w-20 border border-[#141414] px-1.5 py-1.5 text-center leading-tight">
+              <th className="w-[8%] border border-[#141414] px-0.5 py-1.5 text-center sm:px-1.5">
+                STT
+              </th>
+              <th className="w-[36%] border border-[#141414] px-1 py-1.5 text-center sm:px-2">
+                TÊN HÀNG
+              </th>
+              <th className="w-[15%] border border-[#141414] px-0.5 py-1.5 text-center sm:px-1.5">
                 SỐ LƯỢNG
               </th>
-              <th className="w-24 border border-[#141414] px-2 py-1.5 text-center">ĐƠN GIÁ</th>
-              <th className="w-28 border border-[#141414] px-2 py-1.5 text-center">THÀNH TIỀN</th>
+              <th className="w-[19%] border border-[#141414] px-1 py-1.5 text-center sm:px-2">
+                ĐƠN GIÁ
+              </th>
+              <th className="w-[22%] border border-[#141414] px-1 py-1.5 text-center sm:px-2">
+                THÀNH TIỀN
+              </th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
             {rows.map((item, idx) => (
-              <tr key={idx} className="h-7">
-                <td className="border border-[#141414] px-1.5 py-1 text-center">{idx + 1}</td>
-                <td className="border border-[#141414] px-2 py-1 text-left">
+              <tr key={idx} className="min-h-6">
+                <td className="border border-[#141414] px-0.5 py-1 text-center sm:px-1.5">
+                  {idx + 1}
+                </td>
+                <td className="border border-[#141414] px-1 py-1 text-left break-words sm:px-2">
                   {item ? item.name : ''}
                 </td>
-                <td className="border border-[#141414] px-1.5 py-1 text-center">
+                <td className="border border-[#141414] px-0.5 py-1 text-center sm:px-1.5">
                   {item
                     ? `${formatQuantity(item.quantity)}${item.unit ? ` ${item.unit}` : ''}`
                     : ''}
                 </td>
-                <td className="border border-[#141414] px-2 py-1 text-right">
+                <td className="border border-[#141414] px-1 py-1 text-right sm:px-2">
                   {item ? formatVnd(item.unitPrice) : ''}
                 </td>
-                <td className="border border-[#141414] px-2 py-1 text-right font-semibold">
+                <td className="border border-[#141414] px-1 py-1 text-right font-semibold sm:px-2">
                   {item ? formatVnd(item.lineTotal) : ''}
                 </td>
               </tr>
             ))}
             <tr className="bg-[#FAF9F5] font-bold">
-              <td className="border border-[#141414] px-1.5 py-1.5" />
-              <td className="border border-[#141414] px-2 py-1.5 text-center uppercase">CỘNG</td>
-              <td className="border border-[#141414] px-1.5 py-1.5" />
-              <td className="border border-[#141414] px-2 py-1.5" />
-              <td className="tabular-nums border border-[#141414] px-2 py-1.5 text-right text-sm sm:text-base">
+              <td className="border border-[#141414] px-0.5 py-1.5" />
+              <td className="border border-[#141414] px-1 py-1.5 text-center uppercase sm:px-2">
+                CỘNG
+              </td>
+              <td className="border border-[#141414] px-0.5 py-1.5" />
+              <td className="border border-[#141414] px-1 py-1.5" />
+              <td className="tabular-nums border border-[#141414] px-1 py-1.5 text-right text-[11px] sm:px-2 sm:text-base">
                 {formatVnd(invoice.totalAmount)} đ
               </td>
             </tr>
@@ -112,7 +119,7 @@ export function InvoicePaperPreview({ invoice, settings }: InvoicePaperPreviewPr
       </div>
 
       {/* Amount in words + Date + Signatures */}
-      <div className="mt-3 space-y-2 text-xs sm:text-sm">
+      <div className="mt-2.5 space-y-2 text-[11px] sm:mt-3 sm:text-sm">
         <p className="border-b border-dotted border-[#555555] pb-0.5">
           <span>Thành tiền: </span>
           <span className="font-semibold italic">
@@ -129,16 +136,16 @@ export function InvoicePaperPreview({ invoice, settings }: InvoicePaperPreviewPr
 
         <p className="pt-1 text-right italic">{formatVietnameseDateLine(invoice.issuedDate)}</p>
 
-        <div className="grid grid-cols-2 gap-4 pt-2 pb-10 text-center">
+        <div className="grid grid-cols-2 gap-3 pt-1.5 pb-8 text-center sm:gap-4 sm:pb-10">
           <div>
             <p className="font-bold uppercase">KHÁCH HÀNG</p>
-            <p className="text-[11px] italic text-[#4A4A4A]">(Ký, ghi rõ họ tên)</p>
+            <p className="text-[10px] italic text-[#4A4A4A] sm:text-[11px]">(Ký, ghi rõ họ tên)</p>
           </div>
           <div>
             <p className="font-bold uppercase">NGƯỜI BÁN HÀNG</p>
-            <p className="text-[11px] italic text-[#4A4A4A]">(Ký, ghi rõ họ tên)</p>
+            <p className="text-[10px] italic text-[#4A4A4A] sm:text-[11px]">(Ký, ghi rõ họ tên)</p>
             {settings.sellerName.trim() ? (
-              <p className="mt-9 font-bold">{settings.sellerName.trim()}</p>
+              <p className="mt-8 font-bold sm:mt-9">{settings.sellerName.trim()}</p>
             ) : null}
           </div>
         </div>

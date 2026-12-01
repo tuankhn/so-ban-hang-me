@@ -7,7 +7,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   phone: '',
   businessLine: 'Chuyên phân bón, thuốc dưỡng sầu riêng & hàng tiêu dùng',
   sellerName: '',
-  updatedAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '1970-01-01T00:00:00.000Z',
 };
 
 function makeBottleSvgDataUrl(bgHex: string, accentHex: string, shortCode: string): string {

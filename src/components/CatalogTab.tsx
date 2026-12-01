@@ -199,7 +199,7 @@ export function CatalogTab({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm sản phẩm để sửa giá hoặc đổi ảnh..."
+            placeholder="Tìm sản phẩm để sửa giá, đổi ảnh..."
             autoComplete="off"
             className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-3 pr-11 pl-11 text-base font-medium text-[var(--text-primary)]"
           />
@@ -217,6 +217,13 @@ export function CatalogTab({
       </search>
 
       {/* Active Product List */}
+      {activeProducts.length === 0 ? (
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-center">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">
+            {query ? `Không tìm thấy sản phẩm "${query}"` : 'Kho hàng đang trống'}
+          </p>
+        </div>
+      ) : null}
       <div className="space-y-2.5">
         {activeProducts.map((product) => {
           const imgSrc = product.imageDataUrl || product.imageUrl || null;
@@ -462,7 +469,7 @@ export function CatalogTab({
                 }}
                 placeholder="Ví dụ: 145.000"
                 enterKeyHint="done"
-                className="tabular-nums flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-3 text-lg font-bold text-[var(--color-primary)]"
+                className="tabular-nums min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-3 text-lg font-bold text-[var(--color-primary)]"
               />
               <button
                 type="button"

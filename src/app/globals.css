@@ -31,36 +31,60 @@
   }
 }
 
-html {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
-  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  scroll-padding-bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
-  -webkit-text-size-adjust: 100%;
-}
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    scroll-padding-bottom: calc(11rem + env(safe-area-inset-bottom, 0px));
+    -webkit-text-size-adjust: 100%;
+  }
 
-body {
-  min-block-size: 100dvh;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
-  overflow-wrap: break-word;
-  caret-color: var(--color-primary);
+  body {
+    min-block-size: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-wrap: break-word;
+    caret-color: var(--color-primary);
+  }
+
+  search {
+    display: block;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  /* Native inputs >= 16px in base layer so iOS Safari never auto-zooms while Tailwind utilities still override cleanly */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+    min-block-size: var(--target-size);
+  }
+
+  input:user-invalid,
+  textarea:user-invalid {
+    border-color: var(--color-danger);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }
 
 ::selection {
   background-color: #CFE6D5;
   color: #0E3E21;
-}
-
-h1,
-h2,
-h3 {
-  text-wrap: balance;
-}
-
-p,
-li {
-  text-wrap: pretty;
 }
 
 .font-invoice-serif {
@@ -69,25 +93,6 @@ li {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-/* Native inputs >= 16px so iOS Safari never auto-zooms */
-input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-select,
-textarea {
-  font: inherit;
-  font-size: max(1rem, 1em);
-  min-block-size: var(--target-size);
-}
-
-input:user-invalid,
-textarea:user-invalid {
-  border-color: var(--color-danger);
-}
-
-:focus-visible {
-  outline: 3px solid var(--color-primary);
-  outline-offset: 2px;
 }
 
 /* Modern Web Guidance: native modal <dialog> scroll containment without body overflow lock */
@@ -123,7 +128,6 @@ dialog::backdrop {
   }
 }
 
-/* Custom subtle scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -137,21 +141,23 @@ dialog::backdrop {
 }
 
 @media print {
-  body * {
-    visibility: hidden;
+  html,
+  body {
+    background: #FFFFFF !important;
   }
-  .print-invoice-root,
-  .print-invoice-root * {
-    visibility: visible;
+  .no-print,
+  dialog {
+    display: none !important;
+  }
+  .print-only-container {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
   .print-invoice-root {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    background: #FFFFFF !important;
-    box-shadow: none !important;
     border: none !important;
+    box-shadow: none !important;
     padding: 0 !important;
-    margin: 0 !important;
   }
 }

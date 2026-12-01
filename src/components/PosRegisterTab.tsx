@@ -103,14 +103,14 @@ export function PosRegisterTab({
     e.preventDefault();
     if (!editingCartItem) return;
     const nextQty = parseQuantityInput(qtyDraft);
-    const nextPrice = parseVndInput(priceDraft);
-    onSetUnitPrice(editingCartItem.productId, nextPrice);
+    const parsedPrice = priceDraft.trim() === '' ? editingCartItem.unitPrice : parseVndInput(priceDraft);
+    onSetUnitPrice(editingCartItem.productId, parsedPrice);
     onSetQuantity(editingCartItem.productId, nextQty);
     setEditingCartProductId(null);
   };
 
   return (
-    <section aria-labelledby="pos-heading" className="pb-40">
+    <section aria-labelledby="pos-heading" className={totalLines > 0 ? 'pb-56' : 'pb-28'}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 id="pos-heading" className="text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
           Chọn món tính tiền
@@ -137,7 +137,7 @@ export function PosRegisterTab({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm nhanh tên phân, thuốc (gõ không dấu cũng ra)..."
+            placeholder="Tìm nhanh tên phân, thuốc..."
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
@@ -455,8 +455,12 @@ export function PosRegisterTab({
                 name="unitPrice"
                 type="text"
                 inputMode="numeric"
-                value={formatVnd(parseVndInput(priceDraft))}
-                onChange={(e) => setPriceDraft(parseVndInput(e.target.value).toString())}
+                value={priceDraft ? formatVnd(parseVndInput(priceDraft)) : ''}
+                onChange={(e) => {
+                  const digitsOnly = e.target.value.replace(/[^\d]/g, '');
+                  setPriceDraft(digitsOnly ? String(Number.parseInt(digitsOnly, 10)) : '');
+                }}
+                placeholder={formatVnd(editingCartItem.catalogPrice)}
                 enterKeyHint="done"
                 className="tabular-nums w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-3 text-lg font-bold text-[var(--text-primary)]"
               />

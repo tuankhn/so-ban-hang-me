@@ -21,6 +21,8 @@ export function ModalDialog({
   allowBackdropClose = true,
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const titleId = useId();
 
   useEffect(() => {
@@ -44,7 +46,7 @@ export function ModalDialog({
 
     const handleNativeClose = () => {
       dialog.returnValue = '';
-      onClose();
+      onCloseRef.current();
     };
 
     dialog.addEventListener('close', handleNativeClose);
@@ -76,7 +78,7 @@ export function ModalDialog({
       dialog.removeEventListener('close', handleNativeClose);
       cleanupBackdropFallback?.();
     };
-  }, [allowBackdropClose, onClose]);
+  }, [allowBackdropClose]);
 
   const closedByAttr = allowBackdropClose ? 'any' : 'closerequest';
 
@@ -87,10 +89,10 @@ export function ModalDialog({
       {...({ closedby: closedByAttr } as Record<string, string>)}
       className={`m-auto w-[calc(100%-1.25rem)] ${maxWidthClass} rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0 text-[var(--text-primary)] shadow-[0_18px_48px_rgba(21,27,22,0.22)] open:flex open:max-h-[92dvh] open:flex-col`}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3.5 sm:px-5">
-        <h1 id={titleId} className="text-lg font-bold text-[var(--text-primary)] sm:text-xl">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3.5 sm:px-5">
+        <h2 id={titleId} className="text-lg font-bold text-[var(--text-primary)] sm:text-xl">
           {title}
-        </h1>
+        </h2>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
