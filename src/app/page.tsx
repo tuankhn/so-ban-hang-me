@@ -236,25 +236,37 @@ export default function HomePage() {
     });
   };
 
-  const handleSoftDeleteProduct = async (product: Product) => {
+  const handleSoftDeleteProducts = async (selectedProducts: Product[]) => {
+    if (selectedProducts.length === 0) return;
     const repo = repoRef.current!;
-    const removedCartEntry = cart.find((item) => item.productId === product.id) ?? null;
-    if (removedCartEntry) {
-      setCart((prev) => prev.filter((item) => item.productId !== product.id));
+    const ids = selectedProducts.map((p) => p.id);
+    const idSet = new Set(ids);
+    const removedCartEntries = cart.filter((item) => idSet.has(item.productId));
+    if (removedCartEntries.length > 0) {
+      setCart((prev) => prev.filter((item) => !idSet.has(item.productId)));
     }
-    await repo.softDeleteProduct(product.id);
+
+    await repo.softDeleteProducts(ids);
     await applyLocalSnapshot();
+
+    const label =
+      selectedProducts.length === 1
+        ? `Đã xoá "${selectedProducts[0].name}"`
+        : `Đã xoá ${selectedProducts.length} sản phẩm đã chọn`;
+
     showToast({
-      message: `Đã xoá "${product.name}" khỏi danh sách`,
+      message: label,
       onUndo: async () => {
-        await repo.restoreProduct(product.id);
+        await repo.restoreProducts(ids);
         await applyLocalSnapshot();
-        if (removedCartEntry) {
-          setCart((prev) =>
-            prev.some((i) => i.productId === removedCartEntry.productId)
-              ? prev
-              : [...prev, removedCartEntry]
-          );
+        if (removedCartEntries.length > 0) {
+          setCart((prev) => {
+            const existingIds = new Set(prev.map((i) => i.productId));
+            return [
+              ...prev,
+              ...removedCartEntries.filter((entry) => !existingIds.has(entry.productId)),
+            ];
+          });
         }
       },
     });
@@ -384,7 +396,7 @@ export default function HomePage() {
             <CatalogTab
               products={products}
               onSaveProduct={handleSaveProduct}
-              onSoftDeleteProduct={handleSoftDeleteProduct}
+              onSoftDeleteProducts={handleSoftDeleteProducts}
             />
           ) : (
             <InvoiceHistoryTab

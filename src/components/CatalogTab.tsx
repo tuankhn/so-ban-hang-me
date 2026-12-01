@@ -3,6 +3,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Camera,
+  CheckSquare,
   ImagePlus,
   Pencil,
   Plus,
@@ -35,17 +36,23 @@ interface CatalogTabProps {
     imageDataUrl?: string | null;
     note?: string | null;
   }) => Promise<void>;
-  onSoftDeleteProduct: (product: Product) => Promise<void>;
+  onSoftDeleteProducts: (selectedProducts: Product[]) => Promise<void>;
 }
 
 export function CatalogTab({
   products,
   onSaveProduct,
-  onSoftDeleteProduct,
+  onSoftDeleteProducts,
 }: CatalogTabProps) {
   const [query, setQuery] = useState('');
 
-  // Modal form state
+  // Batch select-to-delete state
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingBatch, setDeletingBatch] = useState(false);
+
+  // Add / Edit Modal form state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [name, setName] = useState('');
@@ -62,6 +69,11 @@ export function CatalogTab({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
+  const totalNonDeletedCount = useMemo(
+    () => products.filter((p) => !p.isDeleted).length,
+    [products]
+  );
+
   const activeProducts = useMemo(
     () =>
       products
@@ -69,6 +81,59 @@ export function CatalogTab({
         .filter((p) => matchesProductSearch(p, query)),
     [products, query]
   );
+
+  const allVisibleSelected =
+    activeProducts.length > 0 && activeProducts.every((p) => selectedIds.has(p.id));
+
+  const selectedProductsList = useMemo(
+    () => products.filter((p) => !p.isDeleted && selectedIds.has(p.id)),
+    [products, selectedIds]
+  );
+
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+    setConfirmDeleteOpen(false);
+  };
+
+  const toggleProductSelection = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSelectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const p of activeProducts) {
+          next.delete(p.id);
+        }
+      } else {
+        for (const p of activeProducts) {
+          next.add(p.id);
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleConfirmBatchDelete = async () => {
+    if (selectedProductsList.length === 0) return;
+    setDeletingBatch(true);
+    try {
+      await onSoftDeleteProducts(selectedProductsList);
+      exitSelectionMode();
+    } finally {
+      setDeletingBatch(false);
+    }
+  };
 
   const openCreateModal = () => {
     setEditingId(undefined);
@@ -155,25 +220,88 @@ export function CatalogTab({
 
   return (
     <section aria-labelledby="catalog-heading" className="pb-28">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h1 id="catalog-heading" className="text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
             Sản phẩm & Giá bán
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Đang có <strong className="tabular-nums">{products.filter((p) => !p.isDeleted).length}</strong> mặt hàng
+            Đang có <strong className="tabular-nums">{totalNonDeletedCount}</strong> mặt hàng
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-3 text-sm font-bold text-white transition-colors duration-150 hover:bg-[var(--color-primary-hover)] sm:text-base"
-        >
-          <Plus className="h-5 w-5" strokeWidth={2.3} aria-hidden="true" />
-          <span>Thêm sản phẩm mới</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!selectionMode && totalNonDeletedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectionMode(true);
+                setSelectedIds(new Set());
+              }}
+              className="inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-subtle)]"
+            >
+              <CheckSquare className="h-4 w-4 text-[var(--color-danger)]" aria-hidden="true" />
+              <span>Chọn để xoá</span>
+            </button>
+          )}
+
+          {!selectionMode && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[var(--color-primary-hover)] sm:text-base"
+            >
+              <Plus className="h-5 w-5" strokeWidth={2.3} aria-hidden="true" />
+              <span>Thêm sản phẩm mới</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Batch Selection Toolbar */}
+      {selectionMode && (
+        <div
+          role="region"
+          aria-label="Thanh công cụ chọn xoá sản phẩm"
+          className="mb-4 space-y-3 rounded-2xl border-2 border-[var(--color-danger)]/35 bg-[var(--bg-tint-danger)] p-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-[var(--bg-surface)] px-3.5 py-2 text-base font-bold text-[var(--text-primary)] shadow-xs">
+              <input
+                type="checkbox"
+                checked={allVisibleSelected}
+                onChange={handleToggleSelectAllVisible}
+                className="h-6 w-6 cursor-pointer rounded accent-[#B91C1C]"
+              />
+              <span>Chọn tất cả ({activeProducts.length} món)</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={exitSelectionMode}
+              className="min-h-12 cursor-pointer rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            >
+              Huỷ chọn
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <p className="text-sm font-semibold text-[var(--text-secondary)]">
+              Chạm vào từng dòng sản phẩm bên dưới để đánh dấu tick.
+            </p>
+
+            <button
+              type="button"
+              disabled={selectedProductsList.length === 0}
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="tabular-nums inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[var(--color-danger)] px-5 py-2.5 text-base font-bold text-white transition-opacity duration-150 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Trash2 className="h-5 w-5" aria-hidden="true" />
+              <span>Xoá {selectedProductsList.length} món đã chọn</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Search */}
       <search className="mb-4">
@@ -211,13 +339,64 @@ export function CatalogTab({
       {activeProducts.length === 0 ? (
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-center">
           <p className="text-sm font-semibold text-[var(--text-primary)]">
-            {query ? `Không tìm thấy sản phẩm "${query}"` : 'Kho hàng đang trống'}
+            {query ? `Không tìm thấy sản phẩm "${query}"` : 'Danh sách sản phẩm đang trống'}
           </p>
         </div>
       ) : null}
+
       <div className="space-y-2.5">
         {activeProducts.map((product) => {
           const imgSrc = product.imageDataUrl || product.imageUrl || null;
+          const isChecked = selectedIds.has(product.id);
+
+          if (selectionMode) {
+            return (
+              <label
+                key={product.id}
+                className={`flex cursor-pointer items-center gap-3.5 rounded-2xl border p-3.5 transition-colors duration-150 ${
+                  isChecked
+                    ? 'border-[var(--color-danger)] bg-[var(--bg-tint-danger)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)]/50'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={isChecked}
+                  onChange={() => toggleProductSelection(product.id)}
+                  aria-label={`Chọn xoá ${product.name}`}
+                  className="h-6 w-6 shrink-0 cursor-pointer rounded accent-[#B91C1C]"
+                />
+
+                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                  {imgSrc ? (
+                    <img
+                      src={imgSrc}
+                      alt={product.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-tint-green)] text-sm font-bold text-[var(--color-primary)]">
+                      {product.name.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-base font-bold text-[var(--text-primary)]">
+                    {product.name}
+                  </p>
+                  <p className="tabular-nums mt-0.5 text-base font-bold text-[var(--color-primary)]">
+                    {formatVnd(product.price)} đ{' '}
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">
+                      / {product.unit}
+                    </span>
+                  </p>
+                </div>
+              </label>
+            );
+          }
+
           return (
             <article
               key={product.id}
@@ -257,30 +436,61 @@ export function CatalogTab({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(product)}
-                  aria-label={`Sửa ${product.name}`}
-                  className="inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">Sửa giá / ảnh</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onSoftDeleteProduct(product)}
-                  aria-label={`Chuyển ${product.name} vào thùng rác`}
-                  className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--color-danger)] hover:bg-[var(--bg-tint-danger)]"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => openEditModal(product)}
+                aria-label={`Sửa ${product.name}`}
+                className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                <span>Sửa</span>
+              </button>
             </article>
           );
         })}
       </div>
+
+      {/* Confirm Batch Delete Modal */}
+      <ModalDialog
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        title="Xác nhận xoá sản phẩm"
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-base text-[var(--text-primary)]">
+            Mẹ có chắc muốn xoá{' '}
+            <strong className="tabular-nums">{selectedProductsList.length}</strong> sản phẩm đã đánh dấu không?
+          </p>
+
+          <ul className="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-sm font-medium text-[var(--text-secondary)]">
+            {selectedProductsList.map((item) => (
+              <li key={item.id} className="truncate">
+                • {item.name} ({formatVnd(item.price)} đ/{item.unit})
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setConfirmDeleteOpen(false)}
+              className="min-h-12 cursor-pointer rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-base font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            >
+              Không xoá
+            </button>
+            <button
+              type="button"
+              disabled={deletingBatch}
+              onClick={handleConfirmBatchDelete}
+              className="min-h-12 cursor-pointer rounded-xl bg-[var(--color-danger)] px-5 py-2.5 text-base font-bold text-white hover:opacity-95 disabled:opacity-60"
+            >
+              {deletingBatch ? 'Đang xoá...' : 'Xác nhận xoá'}
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
 
       {/* Add / Edit Product Modal */}
       <ModalDialog
@@ -458,7 +668,7 @@ export function CatalogTab({
             />
           </div>
 
-          {/* Category Radio Group (2-5 options -> visible radios per Modern Web Guidance) */}
+          {/* Category Radio Group */}
           <fieldset>
             <legend className="mb-1.5 text-sm font-bold text-[var(--text-primary)]">
               Nhóm mặt hàng

@@ -552,6 +552,29 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
       });
     },
 
+    async softDeleteProducts(ids: string[]): Promise<void> {
+      if (ids.length === 0) return;
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const idSet = new Set(ids);
+        const now = new Date().toISOString();
+        snap.products = snap.products.map((p) =>
+          idSet.has(p.id)
+            ? { ...p, isDeleted: true, deletedAt: now, updatedAt: now }
+            : p
+        );
+        if (remote) {
+          for (const id of ids) {
+            if (!snap.pending.dirtyProductIds.includes(id)) {
+              snap.pending.dirtyProductIds.push(id);
+            }
+          }
+        }
+        await local.writeSnapshot(snap);
+        await pushDirtyAndPull(snap);
+      });
+    },
+
     async restoreProduct(id: string): Promise<Product> {
       return enqueue(async () => {
         const snap = await local.readSnapshot();
@@ -573,6 +596,29 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
         await local.writeSnapshot(snap);
         await pushDirtyAndPull(snap);
         return updated;
+      });
+    },
+
+    async restoreProducts(ids: string[]): Promise<void> {
+      if (ids.length === 0) return;
+      return enqueue(async () => {
+        const snap = await local.readSnapshot();
+        const idSet = new Set(ids);
+        const now = new Date().toISOString();
+        snap.products = snap.products.map((p) =>
+          idSet.has(p.id)
+            ? { ...p, isDeleted: false, deletedAt: null, updatedAt: now }
+            : p
+        );
+        if (remote) {
+          for (const id of ids) {
+            if (!snap.pending.dirtyProductIds.includes(id)) {
+              snap.pending.dirtyProductIds.push(id);
+            }
+          }
+        }
+        await local.writeSnapshot(snap);
+        await pushDirtyAndPull(snap);
       });
     },
 

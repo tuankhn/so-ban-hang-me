@@ -214,4 +214,35 @@ describe('createShopRepository', () => {
       /tệp sao lưu không hợp lệ/i
     );
   });
+
+  it('supports batch softDeleteProducts and restoreProducts in one atomic operation', async () => {
+    const local = createMemoryStoreAdapter();
+    const remote = createFakeRemote({ tablesMissing: false });
+    const repo = createShopRepository({ local, remote: remote.adapter, seedDefaults: false });
+
+    await repo.loadInitialState();
+    const p1 = await repo.saveProduct({
+      name: 'Món 1',
+      price: 50000,
+      unit: 'Chai',
+      category: 'thuoc-sau-rieng',
+    });
+    const p2 = await repo.saveProduct({
+      name: 'Món 2',
+      price: 80000,
+      unit: 'Gói',
+      category: 'phan-bon',
+    });
+
+    await repo.softDeleteProducts([p1.id, p2.id]);
+    let snap = await repo.getSnapshotState();
+    expect(snap.products.filter((p) => !p.isDeleted)).toHaveLength(0);
+    expect(remote.remoteProducts.get(p1.id)?.isDeleted).toBe(true);
+    expect(remote.remoteProducts.get(p2.id)?.isDeleted).toBe(true);
+
+    await repo.restoreProducts([p1.id, p2.id]);
+    snap = await repo.getSnapshotState();
+    expect(snap.products.filter((p) => !p.isDeleted)).toHaveLength(2);
+    expect(remote.remoteProducts.get(p1.id)?.isDeleted).toBe(false);
+  });
 });
