@@ -342,7 +342,7 @@ export function CatalogTab({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 min-[680px]:grid-cols-2">
         {activeProducts.map((product) => {
           const imgSrc = product.imageDataUrl || product.imageUrl || null;
           const isChecked = selectedIds.has(product.id);

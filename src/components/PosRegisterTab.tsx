@@ -201,8 +201,8 @@ export function PosRegisterTab({
           </button>
         </div>
       ) : (
-        /* Uniform Horizontal Product Cards on Phone (12 Pro & 14 Pro Max), 2-col on Tablet/Desktop */
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        /* Balanced 2-Zone Product Cards: Left & Right Anchored on Every Viewport */
+        <div className="grid grid-cols-1 gap-3.5 min-[680px]:grid-cols-2">
           {filteredProducts.map((product) => {
             const cartItem = cartByProductId.get(product.id);
             const qty = cartItem?.quantity ?? 0;
@@ -213,102 +213,105 @@ export function PosRegisterTab({
             return (
               <article
                 key={product.id}
-                className={`flex items-center gap-3 rounded-2xl border bg-[var(--bg-surface)] p-3 transition-colors duration-150 sm:gap-3.5 sm:p-3.5 ${
+                className={`flex flex-col justify-between rounded-2xl border bg-[var(--bg-surface)] p-3.5 transition-colors duration-150 ${
                   qty > 0
                     ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20'
                     : 'border-[var(--border-subtle)]'
                 }`}
               >
-                {/* Fixed Square Thumbnail — Identical Size on Every Card */}
-                <div className="h-[76px] w-[76px] shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] sm:h-20 sm:w-20">
-                  {imgSrc ? (
-                    <img
-                      src={imgSrc}
-                      alt={product.name}
-                      loading="lazy"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-tint-green)] text-lg font-bold text-[var(--color-primary)]">
-                      {product.name.slice(0, 2).toUpperCase()}
+                {/* Top Zone: Photo + Product Name on Left, Unit Badge Flush Right */}
+                <div className="flex min-h-[68px] items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="h-[68px] w-[68px] shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                      {imgSrc ? (
+                        <img
+                          src={imgSrc}
+                          alt={product.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-[var(--bg-tint-green)] text-lg font-bold text-[var(--color-primary)]">
+                          {product.name.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
 
-                {/* Right Column: Clear Name + Price + Uniform 44px Control Row */}
-                <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
-                  <div>
                     <h2 className="line-clamp-2 text-[17px] font-bold leading-snug text-[var(--text-primary)]">
                       {product.name}
                     </h2>
-                    <p className="tabular-nums mt-1 text-[16px] font-bold text-[var(--color-primary)]">
-                      {formatVnd(activePrice)} đ{' '}
-                      <span className="text-sm font-medium text-[var(--text-secondary)]">
-                        / {product.unit}
-                      </span>
-                      {priceOverridden && (
-                        <span className="ml-1.5 text-sm font-semibold text-[var(--color-amber)]">
-                          (đã sửa giá)
-                        </span>
-                      )}
-                    </p>
                   </div>
 
-                  {/* Uniform Height Action Row (44px whether selected or not) */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    {qty === 0 ? (
+                  <span className="shrink-0 rounded-lg bg-[var(--bg-subtle)] px-2.5 py-1 text-sm font-semibold text-[var(--text-secondary)]">
+                    /{product.unit}
+                  </span>
+                </div>
+
+                {/* Bottom Zone: Price (+ Quick Edit) on Left, Action / Stepper Flush Right */}
+                <div className="mt-3 flex min-h-11 items-center justify-between gap-2.5 border-t border-[var(--border-subtle)] pt-3">
+                  {qty === 0 ? (
+                    <>
+                      <p className="tabular-nums text-[19px] font-extrabold text-[var(--color-primary)]">
+                        {formatVnd(activePrice)} đ
+                      </p>
+
                       <button
                         type="button"
                         onClick={() => onAddDelta(product, 1)}
                         aria-label={`Thêm ${product.name}`}
-                        className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-5 py-2 text-[15px] font-bold text-white transition-colors duration-150 hover:bg-[var(--color-primary-hover)] active:bg-[var(--color-primary-hover)]"
+                        className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-4 text-[15px] font-bold text-white transition-colors duration-150 hover:bg-[var(--color-primary-hover)] active:bg-[var(--color-primary-hover)]"
                       >
                         <Plus className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
                         <span>Chọn mua</span>
                       </button>
-                    ) : (
-                      <>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => cartItem && openItemQuickEdit(cartItem)}
+                        aria-label={`Nhập số lượng hoặc sửa giá tạm cho ${product.name}`}
+                        className="inline-flex h-11 min-w-0 cursor-pointer flex-col justify-center rounded-xl border border-[var(--color-primary)]/25 bg-[var(--bg-tint-green)] px-3 text-left transition-colors duration-150 hover:bg-[#DCEBDD]"
+                      >
+                        <span className="tabular-nums truncate text-[16px] leading-tight font-extrabold text-[var(--color-primary)]">
+                          {formatVnd(activePrice)} đ
+                        </span>
+                        <span className="mt-0.5 inline-flex items-center gap-1 text-xs leading-tight font-bold text-[var(--color-primary)]">
+                          <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{priceOverridden ? 'Đã sửa giá' : 'Sửa giá'}</span>
+                        </span>
+                      </button>
+
+                      <div className="inline-flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onAddDelta(product, -1)}
+                          aria-label={`Giảm số lượng ${product.name}`}
+                          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
+                        >
+                          <Minus className="h-5 w-5" strokeWidth={2.3} aria-hidden="true" />
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => cartItem && openItemQuickEdit(cartItem)}
-                          aria-label={`Nhập số lượng hoặc sửa giá tạm cho ${product.name}`}
-                          className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tint-green)] px-2.5 py-2 text-sm font-bold text-[var(--color-primary)] hover:bg-[#DCEBDD]"
+                          aria-label={`Gõ số lượng ${product.name}`}
+                          className="tabular-nums inline-flex h-11 min-w-9 cursor-pointer items-center justify-center rounded-lg px-1.5 text-center text-lg font-bold text-[var(--text-primary)] underline decoration-[var(--border-strong)] decoration-dotted underline-offset-4 hover:bg-[var(--bg-subtle)]"
                         >
-                          <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>Sửa giá</span>
+                          {formatQuantity(qty)}
                         </button>
 
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onAddDelta(product, -1)}
-                            aria-label={`Giảm số lượng ${product.name}`}
-                            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
-                          >
-                            <Minus className="h-5 w-5" strokeWidth={2.3} aria-hidden="true" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => cartItem && openItemQuickEdit(cartItem)}
-                            aria-label={`Gõ số lượng ${product.name}`}
-                            className="tabular-nums inline-flex min-h-11 min-w-9 cursor-pointer items-center justify-center rounded-lg px-1.5 text-center text-lg font-bold text-[var(--text-primary)] underline decoration-[var(--border-strong)] decoration-dotted underline-offset-4 hover:bg-[var(--bg-subtle)]"
-                          >
-                            {formatQuantity(qty)}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => onAddDelta(product, 1)}
-                            aria-label={`Tăng số lượng ${product.name}`}
-                            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl bg-[var(--color-primary)] text-white active:bg-[var(--color-primary-hover)]"
-                          >
-                            <Plus className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() => onAddDelta(product, 1)}
+                          aria-label={`Tăng số lượng ${product.name}`}
+                          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl bg-[var(--color-primary)] text-white active:bg-[var(--color-primary-hover)]"
+                        >
+                          <Plus className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </article>
             );

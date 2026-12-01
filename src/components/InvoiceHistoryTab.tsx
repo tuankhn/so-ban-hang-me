@@ -83,7 +83,7 @@ export function InvoiceHistoryTab({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm tên khách hàng, ngày lập hoặc tên phân thuốc..."
+            placeholder="Tìm tên khách hàng hoặc ngày lập..."
             autoComplete="off"
             className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-3 pr-11 pl-11 text-base font-medium text-[var(--text-primary)]"
           />
