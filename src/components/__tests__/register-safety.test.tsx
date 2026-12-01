@@ -2,8 +2,9 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { PosRegisterTab } from '../PosRegisterTab';
+import { BottomTabBar } from '../BottomTabBar';
 import type { CartItem, Product } from '@/types/shop';
-import { setCartQuantity, setCartUnitPrice, upsertCartItem } from '@/lib/cart';
+import { computeCartTotal, setCartQuantity, setCartUnitPrice, upsertCartItem } from '@/lib/cart';
 
 const sampleProducts: Product[] = [
   {
@@ -31,16 +32,23 @@ const sampleProducts: Product[] = [
 function RegisterHarness({ onOpenCheckout = vi.fn() }: { onOpenCheckout?: () => void }) {
   const [cart, setCart] = React.useState<CartItem[]>([]);
   return (
-    <PosRegisterTab
-      products={sampleProducts}
-      cart={cart}
-      onAddDelta={(product, delta) => setCart((prev) => upsertCartItem(prev, product, delta))}
-      onSetQuantity={(productId, qty) => setCart((prev) => setCartQuantity(prev, productId, qty))}
-      onSetUnitPrice={(productId, price) => setCart((prev) => setCartUnitPrice(prev, productId, price))}
-      onClearCart={() => setCart([])}
-      onOpenCheckout={onOpenCheckout}
-      onSwitchToCatalog={vi.fn()}
-    />
+    <>
+      <PosRegisterTab
+        products={sampleProducts}
+        cart={cart}
+        onAddDelta={(product, delta) => setCart((prev) => upsertCartItem(prev, product, delta))}
+        onSetQuantity={(productId, qty) => setCart((prev) => setCartQuantity(prev, productId, qty))}
+        onSetUnitPrice={(productId, price) => setCart((prev) => setCartUnitPrice(prev, productId, price))}
+        onSwitchToCatalog={vi.fn()}
+      />
+      <BottomTabBar
+        activeTab="register"
+        onSelectTab={vi.fn()}
+        cartCount={cart.length}
+        cartTotal={computeCartTotal(cart)}
+        onOpenCheckout={onOpenCheckout}
+      />
+    </>
   );
 }
 
@@ -89,5 +97,13 @@ describe('PosRegisterTab', () => {
 
     fireEvent.change(priceInput, { target: { value: '' } });
     expect(priceInput.value).toBe('');
+  });
+
+  it('uses clean readable typography with zero microscopic 10px labels on product cards', () => {
+    const { container } = render(<RegisterHarness />);
+    fireEvent.click(
+      screen.getByRole('button', { name: /thêm phân npk đầu trâu 20-20-15/i })
+    );
+    expect(container.querySelector('[class*="text-[10px]"]')).toBeNull();
   });
 });

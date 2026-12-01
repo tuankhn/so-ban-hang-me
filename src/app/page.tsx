@@ -9,6 +9,7 @@ import {
   Minus,
   Plus,
   Printer,
+  RotateCcw,
   Share2,
 } from 'lucide-react';
 import { BottomTabBar, type AppTabId } from '@/components/BottomTabBar';
@@ -314,15 +315,17 @@ export default function HomePage() {
       </div>
 
       <div className="no-print min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-        {/* Clean, Jargon-Free Shop Header for Mom */}
-        <header className="top-safe-header sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur-md">
-          <div className="mx-auto max-w-4xl px-3.5 py-2.5 sm:px-5">
-            <p className="truncate text-base font-bold text-[var(--color-primary)] sm:text-lg">
+        {/* Spacious Non-Sticky Shop Header — Scrolls Naturally So Products Never Get Covered */}
+        <header className="top-safe-header border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className="mx-auto max-w-3xl px-4 py-3 sm:px-5">
+            <p className="text-[17px] font-bold leading-snug text-[var(--color-primary)] sm:text-xl">
               {settings.shopName}
             </p>
-            <p className="truncate text-xs text-[var(--text-secondary)]">
-              {settings.businessLine}
-            </p>
+            {settings.businessLine?.trim() ? (
+              <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
+                {settings.businessLine}
+              </p>
+            ) : null}
           </div>
         </header>
 
@@ -331,10 +334,10 @@ export default function HomePage() {
           <div
             role="status"
             aria-live="polite"
-            className="mx-auto max-w-4xl px-3.5 pt-3 sm:px-5"
+            className="mx-auto max-w-3xl px-4 pt-3 sm:px-5"
           >
             <div
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium text-white shadow-md ${
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-[15px] font-medium text-white shadow-md ${
                 toast.tone === 'error'
                   ? 'border-[#B91C1C] bg-[#991B1B]'
                   : 'border-[var(--color-primary)]/25 bg-[#133F24]'
@@ -342,9 +345,9 @@ export default function HomePage() {
             >
               <div className="flex items-center gap-2">
                 {toast.tone === 'error' ? (
-                  <AlertCircle className="h-4 w-4 shrink-0 text-[#FECACA]" aria-hidden="true" />
+                  <AlertCircle className="h-5 w-5 shrink-0 text-[#FECACA]" aria-hidden="true" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#A7F3D0]" aria-hidden="true" />
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-[#A7F3D0]" aria-hidden="true" />
                 )}
                 <span>{toast.message}</span>
               </div>
@@ -356,9 +359,9 @@ export default function HomePage() {
                     setToast(null);
                     if (fn) await fn();
                   }}
-                  className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg bg-white px-3 py-1 text-xs font-bold text-[#14532D]"
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-sm font-bold text-[#14532D]"
                 >
-                  <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
                   <span>Hoàn tác ngay</span>
                 </button>
               )}
@@ -367,17 +370,19 @@ export default function HomePage() {
         )}
 
         {/* Main Content */}
-        <main className="mx-auto max-w-4xl px-3.5 pt-4 sm:px-5">
+        <main className="mx-auto max-w-3xl px-4 pt-4 sm:px-5">
           {loading ? (
-            <div aria-busy="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {[1, 2, 3, 4].map((skeleton) => (
+            <div aria-busy="true" className="space-y-3">
+              {[1, 2, 3].map((skeleton) => (
                 <div
                   key={skeleton}
-                  className="h-64 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+                  className="flex h-28 animate-pulse items-center gap-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
                 >
-                  <div className="aspect-[4/3] w-full rounded-xl bg-[var(--bg-subtle)]" />
-                  <div className="mt-3 h-4 w-3/4 rounded bg-[var(--bg-subtle)]" />
-                  <div className="mt-2 h-5 w-1/2 rounded bg-[var(--bg-subtle)]" />
+                  <div className="h-20 w-20 shrink-0 rounded-xl bg-[var(--bg-subtle)]" />
+                  <div className="flex-1 space-y-2.5">
+                    <div className="h-5 w-3/4 rounded bg-[var(--bg-subtle)]" />
+                    <div className="h-5 w-1/2 rounded bg-[var(--bg-subtle)]" />
+                  </div>
                 </div>
               ))}
             </div>
@@ -394,22 +399,6 @@ export default function HomePage() {
               onSetUnitPrice={(productId, price) =>
                 setCart((prev) => setCartUnitPrice(prev, productId, price))
               }
-              onClearCart={() => {
-                setCart([]);
-                setCheckoutPriceDrafts({});
-                setCheckoutDraftId(makeDraftInvoiceId());
-              }}
-              onOpenCheckout={() => {
-                void prewarmPdfEngine().catch(() => undefined);
-                setIssuedDate(todayIsoDate());
-                const drafts: Record<string, string> = {};
-                for (const item of cart) {
-                  drafts[item.productId] = String(item.unitPrice);
-                }
-                setCheckoutPriceDrafts(drafts);
-                setPrintTargetInvoice(null);
-                setCheckoutOpen(true);
-              }}
               onSwitchToCatalog={() => setActiveTab('catalog')}
             />
           ) : activeTab === 'catalog' ? (
@@ -458,10 +447,25 @@ export default function HomePage() {
           maxWidthClass="max-w-2xl"
         >
           <div className="space-y-5">
-            <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
-              <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                Các món khách mua ({cart.length} món)
-              </h3>
+            <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-[var(--text-primary)]">
+                  Các món khách mua ({cart.length} món)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCart([]);
+                    setCheckoutPriceDrafts({});
+                    setCheckoutDraftId(makeDraftInvoiceId());
+                    setCheckoutOpen(false);
+                  }}
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm font-semibold text-[var(--color-danger)] hover:bg-[var(--bg-tint-danger)]"
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  <span>Xoá giỏ làm lại</span>
+                </button>
+              </div>
               {cart.map((item) => {
                 const rawDraft =
                   checkoutPriceDrafts[item.productId] !== undefined
@@ -667,11 +671,23 @@ export default function HomePage() {
           </div>
         </ModalDialog>
 
-        {/* Clean 3-Tab iOS Bottom Bar for Mom */}
+        {/* Unified iOS Bottom Dock (Checkout Strip + 3-Tab Bar) */}
         <BottomTabBar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           cartCount={cart.length}
+          cartTotal={draftInvoice.totalAmount}
+          onOpenCheckout={() => {
+            void prewarmPdfEngine().catch(() => undefined);
+            setIssuedDate(todayIsoDate());
+            const drafts: Record<string, string> = {};
+            for (const item of cart) {
+              drafts[item.productId] = String(item.unitPrice);
+            }
+            setCheckoutPriceDrafts(drafts);
+            setPrintTargetInvoice(null);
+            setCheckoutOpen(true);
+          }}
         />
       </div>
     </>

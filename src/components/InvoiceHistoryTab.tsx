@@ -62,14 +62,11 @@ export function InvoiceHistoryTab({
   };
 
   return (
-    <section aria-labelledby="history-heading" className="pb-28">
-      <div className="mb-4">
-        <h1 id="history-heading" className="text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
-          Lịch sử hoá đơn đã xuất
+    <section aria-labelledby="history-heading" className="pb-44">
+      <div className="mb-3">
+        <h1 id="history-heading" className="text-xl font-bold text-[var(--text-primary)]">
+          Hoá đơn đã xuất
         </h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Xem lại các đơn đã bán hoặc gửi lại file PDF qua Zalo bất cứ lúc nào.
-        </p>
       </div>
 
       <search className="mb-4">
@@ -121,20 +118,15 @@ export function InvoiceHistoryTab({
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-[var(--text-primary)] sm:text-lg">
+                  <h2 className="text-[17px] font-bold text-[var(--text-primary)]">
                     {inv.customerName.trim() || 'Khách mua lẻ'}
                   </h2>
-                  <p className="text-xs font-medium text-[var(--text-secondary)]">
-                    {formatVietnameseDateLine(inv.issuedDate)} · Mã {inv.invoiceNumber}
+                  <p className="mt-0.5 text-sm font-medium text-[var(--text-secondary)]">
+                    {formatVietnameseDateLine(inv.issuedDate)}
                   </p>
-                  {inv.customerAddress.trim() && (
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      Địa chỉ: {inv.customerAddress}
-                    </p>
-                  )}
                 </div>
 
-                <p className="tabular-nums text-lg font-bold text-[var(--color-primary)] sm:text-xl">
+                <p className="tabular-nums text-lg font-bold text-[var(--color-primary)]">
                   {formatVnd(inv.totalAmount)} đ
                 </p>
               </div>

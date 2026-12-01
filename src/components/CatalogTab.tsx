@@ -219,44 +219,42 @@ export function CatalogTab({
   };
 
   return (
-    <section aria-labelledby="catalog-heading" className="pb-28">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-        <div>
-          <h1 id="catalog-heading" className="text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
-            Sản phẩm & Giá bán
-          </h1>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Đang có <strong className="tabular-nums">{totalNonDeletedCount}</strong> mặt hàng
-          </p>
-        </div>
+    <section aria-labelledby="catalog-heading" className="pb-44">
+      <div className="mb-3">
+        <h1 id="catalog-heading" className="text-xl font-bold text-[var(--text-primary)]">
+          Sản phẩm & Giá bán
+        </h1>
+        <p className="mt-0.5 text-sm font-medium text-[var(--text-secondary)]">
+          Hiện có <strong className="tabular-nums">{totalNonDeletedCount}</strong> mặt hàng
+        </p>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!selectionMode && totalNonDeletedCount > 0 && (
+      {!selectionMode && (
+        <div className="mb-4 grid grid-cols-1 gap-2.5 sm:flex sm:items-center">
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 text-base font-bold text-white transition-colors duration-150 hover:bg-[var(--color-primary-hover)]"
+          >
+            <Plus className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
+            <span>Thêm sản phẩm mới</span>
+          </button>
+
+          {totalNonDeletedCount > 0 && (
             <button
               type="button"
               onClick={() => {
                 setSelectionMode(true);
                 setSelectedIds(new Set());
               }}
-              className="inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-subtle)]"
+              className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-[15px] font-semibold text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-subtle)]"
             >
               <CheckSquare className="h-4 w-4 text-[var(--color-danger)]" aria-hidden="true" />
               <span>Chọn để xoá</span>
             </button>
           )}
-
-          {!selectionMode && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[var(--color-primary-hover)] sm:text-base"
-            >
-              <Plus className="h-5 w-5" strokeWidth={2.3} aria-hidden="true" />
-              <span>Thêm sản phẩm mới</span>
-            </button>
-          )}
         </div>
-      </div>
+      )}
 
       {/* Batch Selection Toolbar */}
       {selectionMode && (
@@ -318,7 +316,7 @@ export function CatalogTab({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm sản phẩm để sửa giá, đổi ảnh..."
+            placeholder="Tìm tên sản phẩm..."
             autoComplete="off"
             className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-3 pr-11 pl-11 text-base font-medium text-[var(--text-primary)]"
           />
@@ -344,7 +342,7 @@ export function CatalogTab({
         </div>
       ) : null}
 
-      <div className="space-y-2.5">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {activeProducts.map((product) => {
           const imgSrc = product.imageDataUrl || product.imageUrl || null;
           const isChecked = selectedIds.has(product.id);
@@ -367,7 +365,7 @@ export function CatalogTab({
                   className="h-6 w-6 shrink-0 cursor-pointer rounded accent-[#B91C1C]"
                 />
 
-                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
                   {imgSrc ? (
                     <img
                       src={imgSrc}
@@ -376,19 +374,19 @@ export function CatalogTab({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-tint-green)] text-sm font-bold text-[var(--color-primary)]">
+                    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-tint-green)] text-lg font-bold text-[var(--color-primary)]">
                       {product.name.slice(0, 2).toUpperCase()}
                     </div>
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-base font-bold text-[var(--text-primary)]">
+                  <p className="line-clamp-2 text-[17px] font-bold leading-snug text-[var(--text-primary)]">
                     {product.name}
                   </p>
-                  <p className="tabular-nums mt-0.5 text-base font-bold text-[var(--color-primary)]">
+                  <p className="tabular-nums mt-1 text-[16px] font-bold text-[var(--color-primary)]">
                     {formatVnd(product.price)} đ{' '}
-                    <span className="text-xs font-medium text-[var(--text-secondary)]">
+                    <span className="text-sm font-medium text-[var(--text-secondary)]">
                       / {product.unit}
                     </span>
                   </p>
@@ -400,10 +398,10 @@ export function CatalogTab({
           return (
             <article
               key={product.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+              className="flex items-center justify-between gap-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
                   {imgSrc ? (
                     <img
                       src={imgSrc}
@@ -412,27 +410,22 @@ export function CatalogTab({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-tint-green)] text-sm font-bold text-[var(--color-primary)]">
+                    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-tint-green)] text-lg font-bold text-[var(--color-primary)]">
                       {product.name.slice(0, 2).toUpperCase()}
                     </div>
                   )}
                 </div>
 
                 <div className="min-w-0">
-                  <h2 className="truncate text-base font-bold text-[var(--text-primary)]">
+                  <h2 className="line-clamp-2 text-[17px] font-bold leading-snug text-[var(--text-primary)]">
                     {product.name}
                   </h2>
-                  <p className="tabular-nums mt-0.5 text-base font-bold text-[var(--color-primary)]">
+                  <p className="tabular-nums mt-1 text-[16px] font-bold text-[var(--color-primary)]">
                     {formatVnd(product.price)} đ{' '}
-                    <span className="text-xs font-medium text-[var(--text-secondary)]">
-                      / {product.unit} · {CATEGORY_LABELS[product.category]}
+                    <span className="text-sm font-medium text-[var(--text-secondary)]">
+                      / {product.unit}
                     </span>
                   </p>
-                  {product.note && (
-                    <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
-                      {product.note}
-                    </p>
-                  )}
                 </div>
               </div>
 
@@ -440,7 +433,7 @@ export function CatalogTab({
                 type="button"
                 onClick={() => openEditModal(product)}
                 aria-label={`Sửa ${product.name}`}
-                className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-[15px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 <Pencil className="h-4 w-4" aria-hidden="true" />
                 <span>Sửa</span>

@@ -33,12 +33,15 @@ const deletedInvoice: Invoice = {
 };
 
 describe('Mom surface vs /quan-ly split', () => {
-  it('renders only 3 simple tabs on BottomTabBar (Tính tiền, Sản phẩm, Hoá đơn cũ) with no Cửa hàng tab', () => {
+  it('renders only 3 simple tabs on BottomTabBar and unifies the checkout summary bar inside the same bottom dock', () => {
+    const onOpenCheckout = vi.fn();
     render(
       <BottomTabBar
         activeTab="register"
         onSelectTab={vi.fn()}
         cartCount={2}
+        cartTotal={965000}
+        onOpenCheckout={onOpenCheckout}
       />
     );
 
@@ -46,6 +49,8 @@ describe('Mom surface vs /quan-ly split', () => {
     expect(screen.getByRole('button', { name: /sản phẩm/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /hoá đơn cũ/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /cửa hàng/i })).toBeNull();
+    expect(screen.getByText(/965\.000/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /xuất hoá đơn/i })).toBeTruthy();
   });
 
   it('renders AdminManageView with shop header form, trash recovery for deleted items/invoices, and backup/Supabase controls', () => {

@@ -95,6 +95,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Modern Web Guidance: native modal <dialog> scroll containment without body overflow lock */
 dialog:modal {
   overscroll-behavior: contain;
