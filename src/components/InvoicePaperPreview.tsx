@@ -64,19 +64,20 @@ export function InvoicePaperPreview({ invoice, settings }: InvoicePaperPreviewPr
         <table className="w-full table-fixed border-collapse border border-[#141414] text-[10.5px] leading-tight sm:text-sm">
           <thead>
             <tr className="bg-[#F7F6F2] font-bold">
-              <th className="w-[8%] border border-[#141414] px-0.5 py-1.5 text-center sm:px-1.5">
+              <th className="w-[10%] border border-[#141414] px-0.5 py-1.5 text-center whitespace-nowrap sm:px-1.5">
                 STT
               </th>
               <th className="w-[36%] border border-[#141414] px-1 py-1.5 text-center sm:px-2">
                 TÊN HÀNG
               </th>
-              <th className="w-[15%] border border-[#141414] px-0.5 py-1.5 text-center sm:px-1.5">
-                SỐ LƯỢNG
+              <th className="w-[13%] border border-[#141414] px-0.5 py-1.5 text-center sm:w-[15%] sm:px-1.5">
+                <span className="sm:hidden print:hidden">SL</span>
+                <span className="hidden sm:inline print:inline">SỐ LƯỢNG</span>
               </th>
               <th className="w-[19%] border border-[#141414] px-1 py-1.5 text-center sm:px-2">
                 ĐƠN GIÁ
               </th>
-              <th className="w-[22%] border border-[#141414] px-1 py-1.5 text-center sm:px-2">
+              <th className="w-[22%] border border-[#141414] px-1 py-1.5 text-center sm:w-[20%] sm:px-2">
                 THÀNH TIỀN
               </th>
             </tr>
