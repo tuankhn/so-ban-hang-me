@@ -5,8 +5,6 @@ import {
   AlertCircle,
   ArchiveRestore,
   CheckCircle2,
-  Cloud,
-  CloudOff,
   Download,
   Minus,
   Plus,
@@ -19,7 +17,6 @@ import { InvoiceHistoryTab } from '@/components/InvoiceHistoryTab';
 import { InvoicePaperPreview } from '@/components/InvoicePaperPreview';
 import { ModalDialog } from '@/components/ModalDialog';
 import { PosRegisterTab } from '@/components/PosRegisterTab';
-import { ShopSettingsTab } from '@/components/ShopSettingsTab';
 import {
   cartToInvoiceItems,
   computeCartTotal,
@@ -27,7 +24,7 @@ import {
   setCartUnitPrice,
   upsertCartItem,
 } from '@/lib/cart';
-import { shareOrDownloadInvoicePdf, triggerBlobDownload } from '@/lib/pdf/export-pdf';
+import { shareOrDownloadInvoicePdf } from '@/lib/pdf/export-pdf';
 import { prewarmPdfEngine } from '@/lib/pdf/invoice-doc';
 import { createShopRepository } from '@/lib/storage/repository';
 import { DEFAULT_SHOP_SETTINGS } from '@/lib/storage/seed-data';
@@ -38,7 +35,6 @@ import type {
   Product,
   ProductCategory,
   ShopSettings,
-  SyncState,
 } from '@/types/shop';
 
 function todayIsoDate(): string {
@@ -75,10 +71,6 @@ export default function HomePage() {
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
   const [products, setProducts] = useState<Product[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [syncState, setSyncState] = useState<SyncState>({
-    status: 'syncing',
-    pendingCount: 0,
-  });
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -112,7 +104,6 @@ export default function HomePage() {
     setSettings(snap.settings);
     setProducts(snap.products);
     setInvoices(snap.invoices);
-    setSyncState(snap.syncState);
   }, []);
 
   const initialLoad = useCallback(async () => {
@@ -121,13 +112,11 @@ export default function HomePage() {
     setSettings(data.settings);
     setProducts(data.products);
     setInvoices(data.invoices);
-    setSyncState(data.syncState);
     setLoading(false);
   }, []);
 
   useEffect(() => {
     void initialLoad();
-    // Prewarm pdfmake + Vietnamese font VFS in idle background so iOS share gesture never expires
     const prewarmTimer = setTimeout(() => {
       void prewarmPdfEngine().catch(() => undefined);
     }, 400);
@@ -184,7 +173,6 @@ export default function HomePage() {
     setSavingInvoice(true);
     try {
       const repo = repoRef.current!;
-      // 1. Persist locally first (< 2ms, no network round-trip) with stable id so retries never duplicate
       const savedLocal = await repo.saveInvoice(
         {
           id: checkoutDraftId,
@@ -199,11 +187,9 @@ export default function HomePage() {
       );
       await applyLocalSnapshot();
 
-      // 2. Immediately invoke share/download while iOS Safari user-gesture activation is fresh!
       const outcome = await shareOrDownloadInvoicePdf(savedLocal, settings, mode);
 
-      // 3. Push to Supabase cloud in the background without blocking UI
-      void repo.syncNow().then((nextSync) => setSyncState(nextSync));
+      void repo.syncNow();
 
       setCheckoutOpen(false);
       setCart([]);
@@ -246,7 +232,7 @@ export default function HomePage() {
     await repo.saveProduct(input);
     await applyLocalSnapshot();
     showToast({
-      message: input.id ? `Đã cập nhật "${input.name}"` : `Đã thêm "${input.name}" vào kho hàng`,
+      message: input.id ? `Đã cập nhật "${input.name}"` : `Đã thêm "${input.name}"`,
     });
   };
 
@@ -259,7 +245,7 @@ export default function HomePage() {
     await repo.softDeleteProduct(product.id);
     await applyLocalSnapshot();
     showToast({
-      message: `Đã chuyển "${product.name}" vào Thùng rác`,
+      message: `Đã xoá "${product.name}" khỏi danh sách`,
       onUndo: async () => {
         await repo.restoreProduct(product.id);
         await applyLocalSnapshot();
@@ -274,19 +260,12 @@ export default function HomePage() {
     });
   };
 
-  const handleRestoreProduct = async (product: Product) => {
-    const repo = repoRef.current!;
-    await repo.restoreProduct(product.id);
-    await applyLocalSnapshot();
-    showToast({ message: `Đã khôi phục "${product.name}" về kho hàng` });
-  };
-
   const handleSoftDeleteInvoice = async (invoice: Invoice) => {
     const repo = repoRef.current!;
     await repo.softDeleteInvoice(invoice.id);
     await applyLocalSnapshot();
     showToast({
-      message: `Đã ẩn hoá đơn ${invoice.customerName || 'Khách mua lẻ'} vào Thùng rác`,
+      message: `Đã xoá hoá đơn ${invoice.customerName || 'Khách mua lẻ'}`,
       onUndo: async () => {
         await repo.restoreInvoice(invoice.id);
         await applyLocalSnapshot();
@@ -294,90 +273,24 @@ export default function HomePage() {
     });
   };
 
-  const handleRestoreInvoice = async (invoice: Invoice) => {
-    const repo = repoRef.current!;
-    await repo.restoreInvoice(invoice.id);
-    await applyLocalSnapshot();
-    showToast({ message: 'Đã khôi phục hoá đơn' });
-  };
-
-  const handleExportBackup = async () => {
-    const repo = repoRef.current!;
-    const json = await repo.exportBackupJson();
-    const blob = new Blob([json], { type: 'application/json' });
-    triggerBlobDownload(blob, `Sao-luu-so-ban-hang-${todayIsoDate()}.json`);
-    showToast({ message: 'Đã tải tệp sao lưu dự phòng (.json)' });
-  };
-
-  const handleImportBackup = async (rawJson: string) => {
-    const repo = repoRef.current!;
-    const next = await repo.importBackupJson(rawJson);
-    setSettings(next.settings);
-    setProducts(next.products);
-    setInvoices(next.invoices);
-    setSyncState(next.syncState);
-    showToast({ message: 'Đã nạp dữ liệu từ tệp sao lưu thành công!' });
-  };
-
-  const syncBadge = useMemo(() => {
-    if (syncState.status === 'synced') {
-      return {
-        label: 'Đã lưu mây',
-        bg: 'bg-[var(--bg-tint-green)] text-[var(--color-primary)] border-[var(--color-primary)]/20',
-        Icon: Cloud,
-      };
-    }
-    if (syncState.status === 'needs_setup') {
-      return {
-        label: 'Chờ tạo bảng',
-        bg: 'bg-[var(--bg-tint-amber)] text-[var(--color-amber)] border-[var(--color-amber)]/25',
-        Icon: CloudOff,
-      };
-    }
-    if (syncState.status === 'offline') {
-      return {
-        label: 'Ngoại tuyến',
-        bg: 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
-        Icon: CloudOff,
-      };
-    }
-    return {
-      label: 'Lưu trên máy',
-      bg: 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
-      Icon: Cloud,
-    };
-  }, [syncState.status]);
-
   const activePrintInvoice = printTargetInvoice ?? draftInvoice;
 
   return (
     <>
-      {/* Dedicated Print-Only Invoice Sheet outside <dialog> so AirPrint/desktop print never clips */}
       <div className="print-only-container hidden">
         <InvoicePaperPreview invoice={activePrintInvoice} settings={settings} />
       </div>
 
       <div className="no-print min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-        {/* Sleek Top Shop Bar */}
+        {/* Clean, Jargon-Free Shop Header for Mom */}
         <header className="top-safe-header sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur-md">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-5">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold text-[var(--color-primary)] sm:text-lg">
-                {settings.shopName}
-              </p>
-              <p className="truncate text-xs text-[var(--text-secondary)]">
-                {settings.businessLine}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${syncBadge.bg}`}
-            >
-              <syncBadge.Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{syncBadge.label}</span>
-            </button>
+          <div className="mx-auto max-w-4xl px-3.5 py-2.5 sm:px-5">
+            <p className="truncate text-base font-bold text-[var(--color-primary)] sm:text-lg">
+              {settings.shopName}
+            </p>
+            <p className="truncate text-xs text-[var(--text-secondary)]">
+              {settings.businessLine}
+            </p>
           </div>
         </header>
 
@@ -472,9 +385,8 @@ export default function HomePage() {
               products={products}
               onSaveProduct={handleSaveProduct}
               onSoftDeleteProduct={handleSoftDeleteProduct}
-              onRestoreProduct={handleRestoreProduct}
             />
-          ) : activeTab === 'history' ? (
+          ) : (
             <InvoiceHistoryTab
               invoices={invoices}
               settings={settings}
@@ -502,33 +414,6 @@ export default function HomePage() {
               }}
               onPrintInvoice={triggerPrintInvoice}
               onSoftDeleteInvoice={handleSoftDeleteInvoice}
-              onRestoreInvoice={handleRestoreInvoice}
-            />
-          ) : (
-            <ShopSettingsTab
-              settings={settings}
-              syncState={syncState}
-              onSaveSettings={async (input) => {
-                const repo = repoRef.current!;
-                const nextSettings = await repo.saveSettings(input);
-                setSettings(nextSettings);
-                setSyncState(repo.getSyncState());
-                showToast({ message: 'Đã lưu thông tin cửa hàng lên đầu phiếu!' });
-              }}
-              onSyncNow={async () => {
-                const repo = repoRef.current!;
-                const nextSync = await repo.syncNow();
-                await applyLocalSnapshot();
-                setSyncState(nextSync);
-                showToast({
-                  message:
-                    nextSync.status === 'synced'
-                      ? 'Đã đồng bộ dữ liệu thành công với Supabase!'
-                      : nextSync.message || 'Đã cập nhật trạng thái đồng bộ',
-                });
-              }}
-              onExportBackup={handleExportBackup}
-              onImportBackup={handleImportBackup}
             />
           )}
         </main>
@@ -541,7 +426,6 @@ export default function HomePage() {
           maxWidthClass="max-w-2xl"
         >
           <div className="space-y-5">
-            {/* Editable Cart Summary */}
             <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">
                 Các món khách mua ({cart.length} món)
@@ -638,7 +522,6 @@ export default function HomePage() {
               })}
             </div>
 
-            {/* Optional Customer Information */}
             <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 sm:grid-cols-2">
               <div>
                 <label
@@ -708,7 +591,6 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Live Paper Preview */}
             <div>
               <p className="mb-2 text-sm font-bold text-[var(--text-primary)]">
                 Xem trước tờ phiếu sẽ xuất ra PDF:
@@ -716,7 +598,6 @@ export default function HomePage() {
               <InvoicePaperPreview invoice={draftInvoice} settings={settings} />
             </div>
 
-            {/* Primary Export Actions */}
             <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -754,12 +635,11 @@ export default function HomePage() {
           </div>
         </ModalDialog>
 
-        {/* iOS Bottom Tab Bar */}
+        {/* Clean 3-Tab iOS Bottom Bar for Mom */}
         <BottomTabBar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           cartCount={cart.length}
-          needsSetupBadge={syncState.status === 'needs_setup'}
         />
       </div>
     </>

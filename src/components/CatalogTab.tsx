@@ -2,7 +2,6 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  ArchiveRestore,
   Camera,
   ImagePlus,
   Pencil,
@@ -37,17 +36,14 @@ interface CatalogTabProps {
     note?: string | null;
   }) => Promise<void>;
   onSoftDeleteProduct: (product: Product) => Promise<void>;
-  onRestoreProduct: (product: Product) => Promise<void>;
 }
 
 export function CatalogTab({
   products,
   onSaveProduct,
   onSoftDeleteProduct,
-  onRestoreProduct,
 }: CatalogTabProps) {
   const [query, setQuery] = useState('');
-  const [showTrash, setShowTrash] = useState(false);
 
   // Modal form state
   const [modalOpen, setModalOpen] = useState(false);
@@ -72,11 +68,6 @@ export function CatalogTab({
         .filter((p) => !p.isDeleted)
         .filter((p) => matchesProductSearch(p, query)),
     [products, query]
-  );
-
-  const deletedProducts = useMemo(
-    () => products.filter((p) => p.isDeleted),
-    [products]
   );
 
   const openCreateModal = () => {
@@ -167,10 +158,10 @@ export function CatalogTab({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 id="catalog-heading" className="text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
-            Kho hàng & Bảng giá
+            Sản phẩm & Giá bán
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Đang có <strong className="tabular-nums">{products.filter((p) => !p.isDeleted).length}</strong> mặt hàng đang bán
+            Đang có <strong className="tabular-nums">{products.filter((p) => !p.isDeleted).length}</strong> mặt hàng
           </p>
         </div>
 
@@ -289,58 +280,6 @@ export function CatalogTab({
             </article>
           );
         })}
-      </div>
-
-      {/* Recoverable Trash Tray (Soft Delete Safety Net) */}
-      <div className="mt-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-[var(--text-primary)]">
-              Thùng rác khôi phục ({deletedProducts.length})
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Sản phẩm lỡ bấm xoá vẫn được giữ an toàn tại đây — bấm 1 nút là khôi phục lại ngay.
-            </p>
-          </div>
-          {deletedProducts.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={showTrash}
-              onClick={() => setShowTrash((v) => !v)}
-              className="min-h-11 cursor-pointer rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-semibold text-[var(--text-primary)]"
-            >
-              {showTrash ? 'Thu gọn thùng rác' : `Xem ${deletedProducts.length} món đã ẩn`}
-            </button>
-          )}
-        </div>
-
-        {showTrash && deletedProducts.length > 0 && (
-          <div className="mt-3 space-y-2">
-            {deletedProducts.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[var(--text-primary)]">
-                    {item.name}
-                  </p>
-                  <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-                    {formatVnd(item.price)} đ / {item.unit}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onRestoreProduct(item)}
-                  className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3.5 py-2 text-xs font-bold text-white hover:bg-[var(--color-primary-hover)] sm:text-sm"
-                >
-                  <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
-                  <span>Khôi phục</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Add / Edit Product Modal */}

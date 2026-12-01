@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  ArchiveRestore,
   Download,
   Eye,
   Printer,
@@ -24,7 +23,6 @@ interface InvoiceHistoryTabProps {
   onDownloadPdf: (invoice: Invoice) => Promise<void>;
   onPrintInvoice: (invoice: Invoice) => void;
   onSoftDeleteInvoice: (invoice: Invoice) => Promise<void>;
-  onRestoreInvoice: (invoice: Invoice) => Promise<void>;
 }
 
 export function InvoiceHistoryTab({
@@ -34,11 +32,9 @@ export function InvoiceHistoryTab({
   onDownloadPdf,
   onPrintInvoice,
   onSoftDeleteInvoice,
-  onRestoreInvoice,
 }: InvoiceHistoryTabProps) {
   const [query, setQuery] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
-  const [showDeleted, setShowDeleted] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
 
   const activeInvoices = useMemo(() => {
@@ -55,8 +51,6 @@ export function InvoiceHistoryTab({
         return haystack.includes(q);
       });
   }, [invoices, query]);
-
-  const deletedInvoices = useMemo(() => invoices.filter((inv) => inv.isDeleted), [invoices]);
 
   const handleQuickShare = async (inv: Invoice) => {
     setExportingId(inv.id);
@@ -184,56 +178,6 @@ export function InvoiceHistoryTab({
               </div>
             </article>
           ))}
-        </div>
-      )}
-
-      {/* Deleted Invoices Trash */}
-      {deletedInvoices.length > 0 && (
-        <div className="mt-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">
-                Hoá đơn trong thùng rác ({deletedInvoices.length})
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Bấm khôi phục nếu mẹ vô tình ẩn nhầm hoá đơn.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowDeleted((v) => !v)}
-              className="min-h-11 cursor-pointer rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-semibold text-[var(--text-primary)]"
-            >
-              {showDeleted ? 'Thu gọn' : 'Mở thùng rác hoá đơn'}
-            </button>
-          </div>
-
-          {showDeleted && (
-            <div className="mt-3 space-y-2">
-              {deletedInvoices.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
-                >
-                  <div>
-                    <p className="text-sm font-bold text-[var(--text-primary)]">
-                      {inv.customerName || 'Khách mua lẻ'} —{' '}
-                      <span className="tabular-nums">{formatVnd(inv.totalAmount)} đ</span>
-                    </p>
-                    <p className="text-xs text-[var(--text-secondary)]">{inv.issuedDate}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onRestoreInvoice(inv)}
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3.5 py-2 text-xs font-bold text-white"
-                  >
-                    <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
-                    <span>Khôi phục</span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
