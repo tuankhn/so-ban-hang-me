@@ -17,6 +17,8 @@ const notoSerif = Noto_Serif({
   display: 'swap',
 });
 
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
 export const metadata: Metadata = {
   title: 'Sổ Bán Hàng Của Mẹ — Tính Tiền & Xuất Hóa Đơn Phân Thuốc',
   description:
@@ -25,6 +27,10 @@ export const metadata: Metadata = {
     capable: true,
     title: 'Sổ Bán Hàng',
     statusBarStyle: 'default',
+  },
+  icons: {
+    icon: `${basePath}/icon-512.png`,
+    apple: `${basePath}/apple-touch-icon.png`,
   },
 };
 
