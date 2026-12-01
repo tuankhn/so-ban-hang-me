@@ -121,6 +121,15 @@ export default function HomePage() {
       void prewarmPdfEngine().catch(() => undefined);
     }, 400);
 
+    const handleResumeSync = () => {
+      if (document.visibilityState === 'visible') {
+        void initialLoad();
+      }
+    };
+    window.addEventListener('focus', handleResumeSync);
+    document.addEventListener('visibilitychange', handleResumeSync);
+    window.addEventListener('online', handleResumeSync);
+
     try {
       const savedCart = sessionStorage.getItem(CART_SESSION_KEY);
       if (savedCart) {
@@ -131,8 +140,19 @@ export default function HomePage() {
       // Ignore sessionStorage errors
     }
 
-    return () => clearTimeout(prewarmTimer);
+    return () => {
+      clearTimeout(prewarmTimer);
+      window.removeEventListener('focus', handleResumeSync);
+      document.removeEventListener('visibilitychange', handleResumeSync);
+      window.removeEventListener('online', handleResumeSync);
+    };
   }, [initialLoad]);
+
+  useEffect(() => {
+    if (settings.shopName?.trim()) {
+      document.title = settings.shopName.trim();
+    }
+  }, [settings.shopName]);
 
   useEffect(() => {
     try {

@@ -78,9 +78,18 @@ export default function AdminManagePage() {
         syncState={syncState}
         onSaveSettings={async (input) => {
           const next = await repoRef.current!.saveSettings(input);
+          const latestSync = repoRef.current!.getSyncState();
           setSettings(next);
-          setSyncState(repoRef.current!.getSyncState());
-          showNotice('Đã lưu thông tin cửa hàng!');
+          setSyncState(latestSync);
+          if (latestSync.status === 'synced') {
+            showNotice('Đã lưu & đồng bộ lên đám mây — máy mẹ tải lại là thấy ngay!');
+          } else if (latestSync.status === 'needs_setup') {
+            showNotice(
+              'Đã lưu tạm trên máy này — hãy chạy mã SQL ở khung vàng bên trên để đẩy sang máy mẹ!'
+            );
+          } else {
+            showNotice('Đã lưu trên máy này (chưa có mạng để đẩy lên mây).');
+          }
         }}
         onRestoreProduct={async (product) => {
           await repoRef.current!.restoreProduct(product.id);

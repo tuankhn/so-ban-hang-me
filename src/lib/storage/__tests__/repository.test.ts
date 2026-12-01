@@ -245,4 +245,43 @@ describe('createShopRepository', () => {
     expect(snap.products.filter((p) => !p.isDeleted)).toHaveLength(2);
     expect(remote.remoteProducts.get(p1.id)?.isDeleted).toBe(false);
   });
+
+  it('does not let stale offline settings or unedited starter fallbacks overwrite newer Supabase state', async () => {
+    const momLocal = createMemoryStoreAdapter();
+    const broLocal = createMemoryStoreAdapter();
+    const remote = createFakeRemote({ tablesMissing: true });
+
+    // 1. Mom opens site before SQL tables exist -> gets starter products locally, and edits shop name offline at t1
+    const repoMom = createShopRepository({ local: momLocal, remote: remote.adapter, seedDefaults: true });
+    await repoMom.loadInitialState();
+    await repoMom.saveSettings({
+      shopName: 'Tên Cũ Lúc Chưa Có Bảng',
+      address: '',
+      phone: '',
+      businessLine: 'Phân thuốc',
+      sellerName: '',
+    });
+
+    // Wait 15ms so Bro's timestamp is strictly newer
+    await new Promise((r) => setTimeout(r, 15));
+
+    // 2. Bro runs SQL in Supabase, opens /quan-ly, saves newer shop name AND deletes a starter product
+    remote.setTablesReady(true);
+    const repoBro = createShopRepository({ local: broLocal, remote: remote.adapter, seedDefaults: true });
+    await repoBro.loadInitialState();
+    await repoBro.saveSettings({
+      shopName: 'ĐẠI LÝ VẬT TƯ SẦU RIÊNG MẸ TUẤN',
+      address: 'Cai Lậy, Tiền Giang',
+      phone: '0912345678',
+      businessLine: 'Chuyên phân thuốc sầu riêng',
+      sellerName: 'Mẹ Tuấn',
+    });
+    await repoBro.softDeleteProduct('seed-npk-20-20-15');
+
+    // 3. Mom reloads her browser -> Bro's newer shop name AND product deletion MUST win!
+    const momAfter = await repoMom.loadInitialState();
+    expect(momAfter.settings.shopName).toBe('ĐẠI LÝ VẬT TƯ SẦU RIÊNG MẸ TUẤN');
+    expect(remote.getRemoteSettings()?.shopName).toBe('ĐẠI LÝ VẬT TƯ SẦU RIÊNG MẸ TUẤN');
+    expect(momAfter.products.find((p) => p.id === 'seed-npk-20-20-15')?.isDeleted).toBe(true);
+  });
 });

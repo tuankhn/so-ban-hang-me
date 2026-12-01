@@ -154,6 +154,59 @@ export function AdminManageView({
         </Link>
       </div>
 
+      {/* Urgent Top Banner when Supabase SQL tables haven't been created yet */}
+      {syncState.status === 'needs_setup' && (
+        <div
+          role="alert"
+          className="space-y-3 rounded-2xl border-2 border-[var(--color-amber)] bg-[var(--bg-tint-amber)] p-4 sm:p-5"
+        >
+          <p className="text-base font-bold text-[var(--color-amber)]">
+            Bảng dữ liệu trên Supabase chưa được tạo — nên máy mẹ chưa nhận được tên cửa hàng mới!
+          </p>
+          <p className="text-sm leading-relaxed text-[var(--text-primary)]">
+            Hiện tại mọi thứ bro sửa chỉ mới lưu tạm trên trình duyệt máy bro. Chỉ cần làm <strong>3 cú nhấp chuột (15 giây)</strong> dưới đây đúng 1 lần là máy bro và máy mẹ thông nhau ngay:
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={handleCopySql}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white hover:bg-[var(--color-primary-hover)]"
+            >
+              {copiedSql ? (
+                <>
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  <span>Bước 1: Đã copy mã SQL!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                  <span>Bước 1: Bấm Copy mã SQL</span>
+                </>
+              )}
+            </button>
+
+            <a
+              href="https://supabase.com/dashboard/project/eodzpxedoizzazkxuovh/sql/new"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--color-primary)] bg-white px-4 py-2 text-sm font-bold text-[var(--color-primary)] hover:bg-[var(--bg-tint-green)]"
+            >
+              <span>Bước 2: Mở Supabase SQL Editor (Dán & bấm Run) ↗</span>
+            </a>
+
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={handleSyncClick}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-white px-4 py-2 text-sm font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            >
+              <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>Bước 3: Bấm đẩy dữ liệu lên mây</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. Shop Header Info */}
       <form
         onSubmit={handleSave}

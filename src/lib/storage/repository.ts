@@ -193,10 +193,16 @@ export function createSupabaseRemoteAdapter(client: SupabaseClient): RemoteShopA
   };
 }
 
+function nextMonotonicIso(previousIso?: string | null): string {
+  const nowMs = Date.now();
+  const prevMs = previousIso ? new Date(previousIso).getTime() : 0;
+  const safePrev = Number.isFinite(prevMs) ? prevMs : 0;
+  return new Date(Math.max(nowMs, safePrev + 1)).toISOString();
+}
+
 function mergeByUpdatedAt<T extends { id: string; updatedAt: string }>(
   localItems: T[],
-  remoteItems: T[],
-  dirtyIds: Set<string>
+  remoteItems: T[]
 ): T[] {
   const map = new Map<string, T>();
   for (const item of remoteItems) {
@@ -207,7 +213,6 @@ function mergeByUpdatedAt<T extends { id: string; updatedAt: string }>(
     if (!existing) {
       map.set(localItem.id, localItem);
     } else if (
-      dirtyIds.has(localItem.id) ||
       new Date(localItem.updatedAt).getTime() >= new Date(existing.updatedAt).getTime()
     ) {
       map.set(localItem.id, localItem);
@@ -278,60 +283,81 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
     }
 
     try {
-      // 1. Push any pending local changes first
-      if (snapshot.pending.dirtySettings && snapshot.settings) {
-        await remote.upsertSettings(snapshot.settings);
-        snapshot.pending.dirtySettings = false;
-      }
-
-      if (snapshot.pending.dirtyProductIds.length > 0) {
-        const dirtySet = new Set(snapshot.pending.dirtyProductIds);
-        const toPush = snapshot.products.filter((p) => dirtySet.has(p.id));
-        await remote.upsertProducts(toPush);
-        snapshot.pending.dirtyProductIds = [];
-      }
-
-      if (snapshot.pending.dirtyInvoiceIds.length > 0) {
-        const dirtySet = new Set(snapshot.pending.dirtyInvoiceIds);
-        const toPush = snapshot.invoices.filter((inv) => dirtySet.has(inv.id));
-        await remote.upsertInvoices(toPush);
-        snapshot.pending.dirtyInvoiceIds = [];
-      }
-
-      // 2. Pull remote state & merge
+      // 1. Pull remote state FIRST so stale offline caches never overwrite newer cloud data
       const remoteData = await remote.fetchAll();
-      const mergedProducts = mergeByUpdatedAt(
-        snapshot.products,
-        remoteData.products,
-        new Set(snapshot.pending.dirtyProductIds)
-      );
-      const mergedInvoices = mergeByUpdatedAt(
-        snapshot.invoices,
-        remoteData.invoices,
-        new Set(snapshot.pending.dirtyInvoiceIds)
-      );
 
-      let mergedSettings = snapshot.settings ?? remoteData.settings ?? { ...DEFAULT_SHOP_SETTINGS };
+      // 2. Reconcile settings by updatedAt timestamp
+      let mergedSettings: ShopSettings;
       if (remoteData.settings && snapshot.settings) {
-        mergedSettings =
-          new Date(remoteData.settings.updatedAt).getTime() >
-          new Date(snapshot.settings.updatedAt).getTime()
-            ? remoteData.settings
-            : snapshot.settings;
+        const localNewerOrEqual =
+          new Date(snapshot.settings.updatedAt).getTime() >=
+          new Date(remoteData.settings.updatedAt).getTime();
+        if (snapshot.pending.dirtySettings && localNewerOrEqual) {
+          await remote.upsertSettings(snapshot.settings);
+          mergedSettings = snapshot.settings;
+        } else {
+          mergedSettings = remoteData.settings;
+        }
       } else if (remoteData.settings) {
         mergedSettings = remoteData.settings;
+      } else {
+        mergedSettings = snapshot.settings ?? { ...DEFAULT_SHOP_SETTINGS };
+        await remote.upsertSettings(mergedSettings);
       }
 
-      // Seed starter products only when both cloud & local are completely empty on first launch
-      let finalProducts = mergedProducts;
+      // 3. Push only dirty local products that are missing on remote or newer than remote
+      if (snapshot.pending.dirtyProductIds.length > 0) {
+        const remoteProdMap = new Map(remoteData.products.map((p) => [p.id, p]));
+        const dirtySet = new Set(snapshot.pending.dirtyProductIds);
+        const toPush = snapshot.products.filter((p) => {
+          if (!dirtySet.has(p.id)) return false;
+          const rem = remoteProdMap.get(p.id);
+          return !rem || new Date(p.updatedAt).getTime() >= new Date(rem.updatedAt).getTime();
+        });
+        if (toPush.length > 0) {
+          await remote.upsertProducts(toPush);
+          for (const pushed of toPush) {
+            remoteProdMap.set(pushed.id, pushed);
+          }
+          remoteData.products = Array.from(remoteProdMap.values());
+        }
+      }
+
+      // 4. Push only dirty local invoices that are missing on remote or newer than remote
+      if (snapshot.pending.dirtyInvoiceIds.length > 0) {
+        const remoteInvMap = new Map(remoteData.invoices.map((i) => [i.id, i]));
+        const dirtySet = new Set(snapshot.pending.dirtyInvoiceIds);
+        const toPush = snapshot.invoices.filter((inv) => {
+          if (!dirtySet.has(inv.id)) return false;
+          const rem = remoteInvMap.get(inv.id);
+          return !rem || new Date(inv.updatedAt).getTime() >= new Date(rem.updatedAt).getTime();
+        });
+        if (toPush.length > 0) {
+          await remote.upsertInvoices(toPush);
+          for (const pushed of toPush) {
+            remoteInvMap.set(pushed.id, pushed);
+          }
+          remoteData.invoices = Array.from(remoteInvMap.values());
+        }
+      }
+
+      // 5. Merge remote & local cleanly (remote is source of truth; keep unsynced local-only items if remote is brand new)
+      let finalProducts =
+        remoteData.products.length > 0
+          ? mergeByUpdatedAt(
+              snapshot.products.filter((p) => !p.id.startsWith('seed-')),
+              remoteData.products
+            )
+          : mergeByUpdatedAt(snapshot.products, remoteData.products);
+
       if (seedDefaults && !snapshot.seeded && finalProducts.length === 0) {
         finalProducts = createStarterProducts(new Date().toISOString());
         await remote.upsertProducts(finalProducts);
+      } else if (remoteData.products.length === 0 && finalProducts.length > 0) {
+        await remote.upsertProducts(finalProducts);
       }
 
-      if (!remoteData.settings) {
-        await remote.upsertSettings(mergedSettings);
-      }
+      const mergedInvoices = mergeByUpdatedAt(snapshot.invoices, remoteData.invoices);
 
       const nextSnapshot: LocalStoreSnapshot = {
         settings: mergedSettings,
@@ -355,16 +381,13 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
       return nextSnapshot;
     } catch (err) {
       if (isMissingSchemaError(err)) {
-        // Still seed locally if empty so mom can start testing immediately!
+        // Seed starter items locally so UI works before SQL setup, WITHOUT marking seed items dirty
         if (seedDefaults && !snapshot.seeded && snapshot.products.length === 0) {
-          const starters = createStarterProducts(new Date().toISOString());
-          snapshot.products = starters;
-          snapshot.pending.dirtyProductIds = starters.map((p) => p.id);
+          snapshot.products = createStarterProducts('1970-01-01T00:00:00.000Z');
           snapshot.seeded = true;
         }
         if (!snapshot.settings) {
           snapshot.settings = { ...DEFAULT_SHOP_SETTINGS };
-          snapshot.pending.dirtySettings = true;
         }
         await local.writeSnapshot(snapshot);
         syncState = {
@@ -457,7 +480,7 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
           phone: input.phone.trim(),
           businessLine: input.businessLine.trim(),
           sellerName: input.sellerName.trim(),
-          updatedAt: new Date().toISOString(),
+          updatedAt: nextMonotonicIso(snap.settings?.updatedAt),
         };
         snap.settings = updated;
         if (remote) snap.pending.dirtySettings = true;
@@ -481,9 +504,9 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
     ): Promise<Product> {
       return enqueue(async () => {
         const snap = await local.readSnapshot();
-        const now = new Date().toISOString();
         const id = input.id ?? makeId('sp');
         const existing = snap.products.find((p) => p.id === id);
+        const now = nextMonotonicIso(existing?.updatedAt);
 
         let uploadedPublicUrl = input.imageUrl ?? existing?.imageUrl ?? null;
         if (remote && input.imageDataUrl && input.imageDataUrl !== existing?.imageDataUrl) {
@@ -535,7 +558,7 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
         if (!target) {
           throw new Error('Không tìm thấy sản phẩm');
         }
-        const now = new Date().toISOString();
+        const now = nextMonotonicIso(target.updatedAt);
         const updated: Product = {
           ...target,
           isDeleted: true,
@@ -557,12 +580,11 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
       return enqueue(async () => {
         const snap = await local.readSnapshot();
         const idSet = new Set(ids);
-        const now = new Date().toISOString();
-        snap.products = snap.products.map((p) =>
-          idSet.has(p.id)
-            ? { ...p, isDeleted: true, deletedAt: now, updatedAt: now }
-            : p
-        );
+        snap.products = snap.products.map((p) => {
+          if (!idSet.has(p.id)) return p;
+          const now = nextMonotonicIso(p.updatedAt);
+          return { ...p, isDeleted: true, deletedAt: now, updatedAt: now };
+        });
         if (remote) {
           for (const id of ids) {
             if (!snap.pending.dirtyProductIds.includes(id)) {
@@ -582,7 +604,7 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
         if (!target) {
           throw new Error('Không tìm thấy sản phẩm');
         }
-        const now = new Date().toISOString();
+        const now = nextMonotonicIso(target.updatedAt);
         const updated: Product = {
           ...target,
           isDeleted: false,
@@ -604,12 +626,11 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
       return enqueue(async () => {
         const snap = await local.readSnapshot();
         const idSet = new Set(ids);
-        const now = new Date().toISOString();
-        snap.products = snap.products.map((p) =>
-          idSet.has(p.id)
-            ? { ...p, isDeleted: false, deletedAt: null, updatedAt: now }
-            : p
-        );
+        snap.products = snap.products.map((p) => {
+          if (!idSet.has(p.id)) return p;
+          const now = nextMonotonicIso(p.updatedAt);
+          return { ...p, isDeleted: false, deletedAt: null, updatedAt: now };
+        });
         if (remote) {
           for (const id of ids) {
             if (!snap.pending.dirtyProductIds.includes(id)) {
@@ -637,9 +658,9 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
     ): Promise<Invoice> {
       return enqueue(async () => {
         const snap = await local.readSnapshot();
-        const now = new Date().toISOString();
         const id = input.id ?? makeId('hd');
         const existing = snap.invoices.find((inv) => inv.id === id);
+        const now = nextMonotonicIso(existing?.updatedAt);
         const seqNumber = (snap.invoices.length + (existing ? 0 : 1)).toString().padStart(4, '0');
         const dateCompact = input.issuedDate.replace(/-/g, '');
 
@@ -682,7 +703,7 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
         const snap = await local.readSnapshot();
         const target = snap.invoices.find((inv) => inv.id === id);
         if (!target) throw new Error('Không tìm thấy hoá đơn');
-        const now = new Date().toISOString();
+        const now = nextMonotonicIso(target.updatedAt);
         const updated: Invoice = {
           ...target,
           isDeleted: true,
@@ -704,7 +725,7 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
         const snap = await local.readSnapshot();
         const target = snap.invoices.find((inv) => inv.id === id);
         if (!target) throw new Error('Không tìm thấy hoá đơn');
-        const now = new Date().toISOString();
+        const now = nextMonotonicIso(target.updatedAt);
         const updated: Invoice = {
           ...target,
           isDeleted: false,
@@ -813,11 +834,7 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
             createdAt: p.createdAt || new Date().toISOString(),
             isDeleted: Boolean(p.isDeleted),
           }));
-          const merged = mergeByUpdatedAt(
-            validProducts,
-            snap.products,
-            new Set(validProducts.map((p) => p.id))
-          );
+          const merged = mergeByUpdatedAt(validProducts, snap.products);
           snap.products = merged;
           if (remote) snap.pending.dirtyProductIds = merged.map((p) => p.id);
         }
@@ -828,11 +845,7 @@ export function createShopRepository(options?: CreateShopRepositoryOptions) {
             createdAt: i.createdAt || new Date().toISOString(),
             isDeleted: Boolean(i.isDeleted),
           }));
-          const merged = mergeByUpdatedAt(
-            validInvoices,
-            snap.invoices,
-            new Set(validInvoices.map((i) => i.id))
-          );
+          const merged = mergeByUpdatedAt(validInvoices, snap.invoices);
           snap.invoices = merged;
           if (remote) snap.pending.dirtyInvoiceIds = merged.map((i) => i.id);
         }
